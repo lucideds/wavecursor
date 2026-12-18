@@ -326,6 +326,7 @@
     else if(m.type==='status')update(m.state,m.text)
     else if(m.type==='error')showError(m.text)
     else if(m.type==='trail'&&draft){draft.trail=m.on;clearTrail();draw()}
+    else if(m.type==='startup')showStartup(m)
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
   })
 
@@ -356,6 +357,19 @@
     report()
   }
   byId('cursorAll').onchange=e=>{draft.allPointers=e.target.checked;report()}
+  // Launch at startup / Apply cursor at startup: the app owns these, so the switches show what it reports.
+  function showStartup(s){
+    const launch=byId('cursorStartup'),apply=byId('cursorStartupApply'),hint=byId('cursorStartupHint')
+    launch.checked=s.launch
+    apply.checked=s.apply
+    apply.disabled=!s.keptOnce
+    byId('cursorStartupApplyRow').hidden=!s.launch
+    hint.textContent=s.error||(!s.launch?'':s.keptOnce?'Puts your kept cursor on as soon as you sign in, without the Keep countdown.':'Keep a cursor once to apply it at startup.')
+    hint.classList.toggle('error',!!s.error)
+    hint.hidden=!hint.textContent
+  }
+  byId('cursorStartup').onchange=e=>send('startup',{launch:e.target.checked})
+  byId('cursorStartupApply').onchange=e=>send('startup',{apply:e.target.checked})
   byId('cursorReset').onclick=()=>send('reset')
   byId('cursorApply').onclick=()=>send('close')
   byId('cursorClose').onclick=()=>send('close')

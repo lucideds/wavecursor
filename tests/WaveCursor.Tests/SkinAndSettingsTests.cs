@@ -199,6 +199,17 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
+        public void StartupEntryExePath()
+        {
+            Assert.Equal(@"C:\Apps\wave cursor\wavecursor.exe", Startup.ExeFromRunValue("\"C:\\Apps\\wave cursor\\wavecursor.exe\" --signin"));
+            Assert.Equal(@"C:\x\wavecursor.exe", Startup.ExeFromRunValue(@"C:\x\wavecursor.exe --signin"));
+            Assert.Equal(@"C:\x\wavecursor.exe", Startup.ExeFromRunValue(@"C:\x\wavecursor.exe"));
+            Assert.Null(Startup.ExeFromRunValue(""));
+            Assert.Null(Startup.ExeFromRunValue(null));
+            Assert.Null(Startup.ExeFromRunValue("\"unterminated"));
+        }
+
+        [Fact]
         public void ShapeChangeDetection()
         {
             CursorShape a = CursorShape.Default(), b = a.Clone();

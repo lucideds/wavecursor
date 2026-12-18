@@ -25,6 +25,8 @@ namespace WaveCursor
 
         /// <summary>Raised when the applied settings change outside the settings window (tray trail toggle).</summary>
         public event EventHandler SettingsChanged;
+        /// <summary>Raised when Launch at startup, Apply at startup, or whether a cursor was ever kept changes.</summary>
+        public event EventHandler StartupChanged;
 
         public TrayApp(bool signInLaunch)
         {
@@ -41,8 +43,8 @@ namespace WaveCursor
             trail = new ToolStripMenuItem("Trail", null, (s, e) => ToggleTrail());
             settingsItem = new ToolStripMenuItem("Settings…", null, (s, e) => ShowSettings());
             settingsItem.Font = new Font(settingsItem.Font, FontStyle.Bold);
-            startup = new ToolStripMenuItem("Start with Windows", null, (s, e) => ToggleStartup());
-            signIn = new ToolStripMenuItem("Apply at sign-in", null, (s, e) => ToggleSignIn());
+            startup = new ToolStripMenuItem("Launch at startup", null, (s, e) => ReportStartupError(SetLaunchAtStartup(!LaunchAtStartup)));
+            signIn = new ToolStripMenuItem("Apply cursor at startup", null, (s, e) => ReportStartupError(SetApplyAtStartup(!ApplyAtStartup)));
             reset = new ToolStripMenuItem("Reset Windows pointers", null, (s, e) => ResetPointers());
             quit = new ToolStripMenuItem("Quit", null, (s, e) => Quit());
             menu.Items.AddRange(new ToolStripItem[] {
@@ -134,8 +136,10 @@ namespace WaveCursor
             kept.TrailLength = chosen.TrailLength;
             kept.TrailWidth = chosen.TrailWidth;
             Settings.Applied = kept;
+            bool first = !Settings.KeptOnce;
             Settings.KeptOnce = true;
             SaveSettings();
+            if (first && StartupChanged != null) StartupChanged(this, EventArgs.Empty); // Apply at startup is available now
         }
 
         void OnState()
@@ -162,10 +166,11 @@ namespace WaveCursor
             toggle.Text = running ? "Restore Windows cursor" : "Apply cursor";
             keep.Visible = Session.State == SessionState.Trial;
             trail.Checked = Settings.Applied.Trail;
-            startup.Checked = Startup.Enabled;
-            signIn.Checked = Settings.ApplyAtSignIn;
-            signIn.Enabled = Settings.KeptOnce;
-            signIn.ToolTipText = Settings.KeptOnce ? null : "Available after you've clicked Keep once.";
+            startup.Checked = LaunchAtStartup;
+            signIn.Checked = ApplyAtStartup;
+            signIn.Enabled = Settings.KeptOnce && LaunchAtStartup;
+            signIn.ToolTipText = !Settings.KeptOnce ? "Available after you've kept a cursor once." :
+                                 !LaunchAtStartup ? "Turn on Launch at startup first." : null;
         }
 
         void ToggleTrail()
@@ -177,25 +182,41 @@ namespace WaveCursor
             if (SettingsChanged != null) SettingsChanged(this, EventArgs.Empty);
         }
 
-        void ToggleStartup()
+        // ------------------------------------------------------------ startup (tray menu and settings window)
+
+        /// <summary>Starts in the tray when the user signs in (HKCU Run value).</summary>
+        public bool LaunchAtStartup { get { return Startup.Enabled; } }
+
+        /// <summary>Puts the kept cursor on at sign-in, without the trial. Needs Launch at startup and a kept cursor.</summary>
+        public bool ApplyAtStartup { get { return Settings.ApplyAtSignIn && Settings.KeptOnce && LaunchAtStartup; } }
+
+        public bool KeptOnce { get { return Settings.KeptOnce; } }
+
+        /// <summary>Returns an error message, or null. Turning launch off also turns Apply at startup off.</summary>
+        public string SetLaunchAtStartup(bool on)
         {
-            try
-            {
-                bool on = !Startup.Enabled;
-                Startup.Enabled = on;
-                if (!on && Settings.ApplyAtSignIn) { Settings.ApplyAtSignIn = false; SaveSettings(); }
-            }
-            catch (Exception e) { tray.ShowBalloonTip(5000, AppInfo.Name, "Couldn't change startup: " + e.Message, ToolTipIcon.Warning); }
+            string error = null;
+            try { Startup.Enabled = on; }
+            catch (Exception e) { error = "Couldn't change startup: " + e.Message; }
+            if (!LaunchAtStartup && Settings.ApplyAtSignIn) { Settings.ApplyAtSignIn = false; SaveSettings(); }
+            if (StartupChanged != null) StartupChanged(this, EventArgs.Empty);
+            return error;
         }
 
-        void ToggleSignIn()
+        /// <summary>Returns an error message, or null. Only possible once a cursor was kept and with launch on.</summary>
+        public string SetApplyAtStartup(bool on)
         {
-            if (!Settings.KeptOnce) return;
-            Settings.ApplyAtSignIn = !Settings.ApplyAtSignIn;
-            // Applying at sign-in needs the app to start with Windows.
-            if (Settings.ApplyAtSignIn && !Startup.Enabled)
-                try { Startup.Enabled = true; } catch { }
-            SaveSettings();
+            string error = null;
+            if (on && !Settings.KeptOnce) error = "Keep a cursor once before applying it at startup.";
+            else if (on && !LaunchAtStartup) error = "Turn on Launch at startup first.";
+            else if (Settings.ApplyAtSignIn != on) { Settings.ApplyAtSignIn = on; SaveSettings(); }
+            if (StartupChanged != null) StartupChanged(this, EventArgs.Empty);
+            return error;
+        }
+
+        void ReportStartupError(string error)
+        {
+            if (error != null) tray.ShowBalloonTip(5000, AppInfo.Name, error, ToolTipIcon.Warning);
         }
 
         void ResetPointers()

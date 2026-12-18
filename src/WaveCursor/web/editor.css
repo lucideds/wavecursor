@@ -88,6 +88,11 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorError{color:var(--pink)}
 #cursorEditor #cursorAllRow{margin:18px 0 0}
 #cursorEditor #cursorAllHint{margin:4px 0 0}
+#cursorEditor #cursorStartupRow{margin:18px 0 0}
+#cursorEditor #cursorStartupApplyRow{margin:12px 0 0}
+#cursorEditor #cursorStartupHint{margin:4px 0 0}
+#cursorEditor label:has(input:disabled){color:var(--muted)}
+#cursorEditor input[type=checkbox]:disabled{opacity:.45;cursor:var(--arrow)}
 /* Footer: Reset on the left; Revert, Apply (or Keep during the 15 s check) and Done on the right. */
 .cursorActions{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
 .cursorActions .cursorRow{justify-content:flex-end;gap:8px}
@@ -95,4 +100,4 @@ dialog[open]{animation:waveFade .17s ease-out}
 .cursorActions button{white-space:nowrap;flex:none}
 #cursorTest,#cursorKeep{min-width:92px;font-variant-numeric:tabular-nums}
 #cursorEditor #cursorState{font-size:12px;margin:10px 0 0;color:#cac4ce;line-height:1.5}
-#cursorEditor #cursorState.error{color:var(--pink)}
+#cursorEditor #cursorState.error,#cursorEditor #cursorStartupHint.error{color:var(--pink)}

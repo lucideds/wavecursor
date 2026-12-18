@@ -23,7 +23,7 @@ Closing the window keeps the cursor on; the app stays in the tray. Right-click t
 
 - **Apply cursor / Restore Windows cursor**
 - **Trail** on or off (works live)
-- **Start with Windows** and **Apply at sign-in** (the second one is available after you've clicked Keep once; it skips the trial at sign-in because that cursor is known to work)
+- **Launch at startup** and **Apply cursor at startup**, also in the settings window. The second needs Launch at startup and a cursor you've kept once; it skips the Keep countdown at sign-in because that cursor is known to work. Launch at startup shows as off if the app has moved since you turned it on; run the app from its new folder and it points itself there again.
 - **Reset Windows pointers**
 - **Quit** (puts your pointers back)
 

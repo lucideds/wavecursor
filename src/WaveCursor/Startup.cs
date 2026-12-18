@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -11,6 +12,7 @@ namespace WaveCursor
 
         static string Command { get { return "\"" + Application.ExecutablePath + "\" --signin"; } }
 
+        /// <summary>On only when the Run value exists and still points at an exe that exists.</summary>
         public static bool Enabled
         {
             get
@@ -18,7 +20,10 @@ namespace WaveCursor
                 try
                 {
                     using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
-                        return key != null && key.GetValue(AppInfo.RunValueName) is string;
+                    {
+                        string exe = ExeFromRunValue(key == null ? null : key.GetValue(AppInfo.RunValueName) as string);
+                        return exe != null && File.Exists(exe);
+                    }
                 }
                 catch { return false; }
             }
@@ -30,6 +35,20 @@ namespace WaveCursor
                     else if (key.GetValue(AppInfo.RunValueName) != null) key.DeleteValue(AppInfo.RunValueName, false);
                 }
             }
+        }
+
+        /// <summary>The exe path in a Run value: <c>"C:\…\wavecursor.exe" --signin</c>, quoted or not.</summary>
+        internal static string ExeFromRunValue(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            value = value.Trim();
+            if (value.StartsWith("\""))
+            {
+                int end = value.IndexOf('"', 1);
+                return end > 1 ? value.Substring(1, end - 1) : null;
+            }
+            int space = value.IndexOf(' ');
+            return space < 0 ? value : value.Substring(0, space);
         }
 
         /// <summary>Points the Run value at this exe again if the portable folder moved.</summary>

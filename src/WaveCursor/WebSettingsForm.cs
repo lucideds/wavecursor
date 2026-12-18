@@ -67,6 +67,7 @@ namespace WaveCursor
             Controls.Add(web);
             FitToPage();
             app.SettingsChanged += OnAppSettingsChanged;
+            app.StartupChanged += OnStartupChanged;
             DpiChanged += (s, e) => FitToPage();
             Load += async (s, e) => await Start();
         }
@@ -179,6 +180,7 @@ namespace WaveCursor
                     ListSkins();
                     SendDraft();
                     OnSessionState();
+                    SendStartup(null);
                     break;
                 case "height":
                     cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));
@@ -200,6 +202,14 @@ namespace WaveCursor
                 case "keep": app.Session.Keep(); break;
                 case "restore": app.Session.Restore(); break;
                 case "close": Close(); break;
+                case "startup":
+                    // The app decides; the page redraws from what it reports back (StartupChanged → SendStartup).
+                    object launch, apply;
+                    string error = null;
+                    if (m.TryGetValue("launch", out launch) && launch is bool) error = app.SetLaunchAtStartup((bool)launch);
+                    else if (m.TryGetValue("apply", out apply) && apply is bool) error = app.SetApplyAtStartup((bool)apply);
+                    if (error != null) SendStartup(error);
+                    break;
             }
         }
 
@@ -319,6 +329,16 @@ namespace WaveCursor
             Post("status", new Dictionary<string, object> { { "state", name }, { "text", app.Session.ErrorText } });
         }
 
+        void OnStartupChanged(object sender, EventArgs e) { SendStartup(null); }
+
+        void SendStartup(string error)
+        {
+            Post("startup", new Dictionary<string, object>
+            {
+                { "launch", app.LaunchAtStartup }, { "apply", app.ApplyAtStartup }, { "keptOnce", app.KeptOnce }, { "error", error },
+            });
+        }
+
         void OnAppSettingsChanged(object sender, EventArgs e)
         {
             Post("trail", new Dictionary<string, object> { { "on", Draft.Trail } });
@@ -336,6 +356,7 @@ namespace WaveCursor
             if (disposing)
             {
                 app.SettingsChanged -= OnAppSettingsChanged;
+                app.StartupChanged -= OnStartupChanged;
                 web.Dispose();
             }
             base.Dispose(disposing);

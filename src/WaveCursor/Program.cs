@@ -15,7 +15,7 @@ namespace WaveCursor
         /// <summary>
         /// One exe, several roles:
         ///   (none)      tray / settings UI, single instance
-        ///   --signin    UI started by the Run key; applies the kept cursor if "Apply at sign-in" is on
+        ///   --signin    UI started by the Run key; applies the kept cursor if "Apply cursor at startup" is on
         ///   --session   helper: owns the system pointers until EOF or "restore"
         ///   --check     helper dry run: validates the payload, never calls SetSystemCursor
         ///   --restore   emergency: reload the user's pointer scheme and exit
