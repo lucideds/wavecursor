@@ -1,0 +1,220 @@
+using System;
+using System.Drawing;
+using System.IO;
+using Xunit;
+
+namespace WaveCursor.Tests
+{
+    // Ported from osu!wave tests/test.cjs ("system cursor retains hotspot, bottom-up pixel alpha mask…").
+    public class CursorResourceTests
+    {
+        [Fact]
+        public void KeepsHotspotBottomUpPixelsAndAlphaMask()
+        {
+            var pixels = new byte[33 * 33 * 4];
+            Assert.Throws<InvalidDataException>(() => CursorResource.Build(pixels, 33, 0, 0));
+            for (int i = 0; i < 12; i++) pixels[i] = 255; // three opaque pixels on the top row
+            byte[] data = CursorResource.Build(pixels, 33, 12, 24);
+            Assert.Equal(12, BitConverter.ToUInt16(data, 0));
+            Assert.Equal(24, BitConverter.ToUInt16(data, 2));
+            Assert.Equal(66, BitConverter.ToInt32(data, 12));
+            Assert.Equal(255, data[44 + 32 * 33 * 4]);         // first source row is the last XOR row
+            Assert.Equal(31, data[44 + pixels.Length + 32 * 8]); // AND bits set where alpha is 0
+            Assert.Throws<ArgumentException>(() => CursorResource.Build(pixels, 33, 33, 0));
+        }
+
+        [Fact]
+        public void SizeLimits()
+        {
+            Assert.Equal(67628, CursorResource.Build(Filled(128), 128, 64, 64).Length);
+            Assert.Throws<ArgumentException>(() => CursorResource.Build(Filled(129), 129, 64, 64));
+            Assert.Throws<ArgumentException>(() => CursorResource.Build(Filled(15), 15, 0, 0));
+            Assert.Throws<ArgumentException>(() => CursorResource.Build(Filled(16), 17, 0, 0));
+        }
+
+        [Fact]
+        public void HotspotRoundsLikeJavaScript()
+        {
+            Assert.Equal(2, CursorResource.Hotspot(30, BuiltinArt.ArrowX));
+            Assert.Equal(64, CursorResource.Hotspot(128, .5)); // 63.5 → 64, not banker's 64/63
+            Assert.Equal(0, CursorResource.Hotspot(128, 0));
+            Assert.Equal(127, CursorResource.Hotspot(128, 1));
+        }
+
+        static byte[] Filled(int n)
+        {
+            var b = new byte[n * n * 4];
+            for (int i = 0; i < b.Length; i++) b[i] = 255;
+            return b;
+        }
+    }
+
+    // Ported from osu!wave tests/test.cjs ("Windows cursor session shares skin, hotspot and optional texture…").
+    public class PayloadTests
+    {
+        static Pixels Square(int n) { var b = new byte[n * n * 4]; for (int i = 0; i < b.Length; i++) b[i] = 255; return new Pixels(n, b); }
+
+        [Fact]
+        public void DefaultsShareTheArrowAndUseDots()
+        {
+            var payload = new CursorPayload { Image = Square(128), X = 55, Y = 67 };
+            string[] lines = payload.Serialize(4242).Split('\n');
+            Assert.Equal("4242", lines[0]);
+            Assert.Equal(lines[1], lines[2]);
+            Assert.Equal("dot", lines[3]);
+            Assert.Equal("plain", lines[4]);
+            Assert.Equal("145 100", lines[5]); // trail length (ms) and width (%)
+            Assert.Equal("two", lines[6]);     // arrow and link only
+            Assert.Equal("", lines[7]);
+            Assert.Equal(8, lines.Length);
+        }
+
+        [Fact]
+        public void HandTailAndTrail()
+        {
+            var payload = new CursorPayload { Image = Square(128), X = 55, Y = 67, Hand = Square(26), Tail = new byte[64 * 64 * 4], Trail = true };
+            string[] lines = payload.Serialize(1).Split('\n');
+            Assert.Equal(13, BitConverter.ToUInt16(Convert.FromBase64String(lines[2]), 0));
+            Assert.Equal(64 * 64 * 4, Convert.FromBase64String(lines[3]).Length);
+            Assert.Equal("trail", lines[4]);
+        }
+
+        [Fact]
+        public void RejectsWrongShapes()
+        {
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tail = new byte[65 * 65 * 4] }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Hand = Square(33) }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new Pixels(128, new byte[16 * 16 * 4]));
+            Assert.Throws<ArgumentException>(() => new CursorPayload().Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailLength = 49 }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailLength = 601 }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailWidth = 24 }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailWidth = 301 }.Serialize(1));
+        }
+
+        [Fact]
+        public void AllPointersGoesInThePayload()
+        {
+            CursorShape shape = CursorShape.Default();
+            shape.AllPointers = true;
+            Assert.Equal("all", shape.ToPayload().Serialize(1).Split('\n')[6]);
+        }
+
+        [Fact]
+        public void OtherRolesAreDistinctWindowsPointers()
+        {
+            int[] roles = CursorSession.OtherRoles;
+            Assert.Equal(roles.Length, new System.Collections.Generic.HashSet<int>(roles).Count);
+            Assert.DoesNotContain(32512, roles); // arrow and hand are handled separately
+            Assert.DoesNotContain(32649, roles);
+            Assert.Contains(32513, roles);       // I-beam (typing)
+            Assert.Contains(32514, roles);       // busy
+            Assert.Contains(32650, roles);       // working in background
+        }
+
+        [Fact]
+        public void TrailOptionsGoInThePayload()
+        {
+            CursorShape shape = CursorShape.Default();
+            shape.TrailLength = 300;
+            shape.TrailWidth = 250;
+            Assert.Equal("300 250", shape.ToPayload().Serialize(1).Split('\n')[5]);
+        }
+
+        [Fact]
+        public void DefaultShapeUsesBuiltinArrowAndTarget()
+        {
+            CursorPayload payload = CursorShape.Default().ToPayload();
+            Assert.Equal(30, payload.Image.Size);
+            Assert.Equal(2, payload.X);
+            Assert.Equal(2, payload.Y);
+            Assert.Equal(26, payload.Hand.Size);
+            Assert.Null(payload.Tail);
+        }
+    }
+
+    public class RendererTests
+    {
+        static Color At(Pixels p, int x, int y)
+        {
+            int i = (y * p.Size + x) * 4;
+            return Color.FromArgb(p.Bgra[i + 3], p.Bgra[i + 2], p.Bgra[i + 1], p.Bgra[i]);
+        }
+
+        [Fact]
+        public void MiddleScalesByBaseOverMiddleScale()
+        {
+            using (var b = BitmapArt.FromPng(TestImages.Png(64, 64, Color.Blue)))
+            using (var m = BitmapArt.FromPng(TestImages.Png(32, 32, Color.Red)))
+            {
+                // base @2x, middle @1x: middle drawn at ratio × 2, covering the whole cursor
+                Pixels doubled = CursorRenderer.Render(b, 128, m, 2);
+                Assert.Equal(Color.Red.ToArgb(), At(doubled, 4, 4).ToArgb());
+                Pixels same = CursorRenderer.Render(b, 128, m, 1);
+                Assert.Equal(Color.Blue.ToArgb(), At(same, 4, 4).ToArgb());
+                Assert.Equal(Color.Red.ToArgb(), At(same, 64, 64).ToArgb());
+            }
+        }
+
+        [Fact]
+        public void KeepsAspectAndCentres()
+        {
+            using (var art = BitmapArt.FromPng(TestImages.Png(64, 32, Color.Blue)))
+            {
+                Pixels p = CursorRenderer.Render(art, 64);
+                Assert.Equal(0, At(p, 32, 4).A);
+                Assert.Equal(255, At(p, 32, 32).A);
+            }
+        }
+
+        [Fact]
+        public void RejectsInvisibleImages()
+        {
+            using (var art = BitmapArt.FromPng(TestImages.Png(64, 64, Color.FromArgb(30, 255, 255, 255))))
+                Assert.Throws<InvalidDataException>(() => CursorRenderer.Render(art, 64));
+        }
+
+        [Fact]
+        public void SkinVisibleAt128ButEmptyAt16IsRejected()
+        {
+            // Three tiny opaque specks on a large canvas survive 128 px but fade below alpha 40 at 16 px.
+            using (var bitmap = new Bitmap(1024, 1024))
+            {
+                using (Graphics g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillRectangle(Brushes.White, 100, 100, 16, 16);
+                    g.FillRectangle(Brushes.White, 500, 500, 16, 16);
+                    g.FillRectangle(Brushes.White, 900, 900, 16, 16);
+                }
+                byte[] png;
+                using (var s = new MemoryStream()) { bitmap.Save(s, System.Drawing.Imaging.ImageFormat.Png); png = s.ToArray(); }
+                using (var art = BitmapArt.FromPng(png)) CursorRenderer.Render(art, 128);
+                var skin = new SkinData { Name = "specks", Base = new SkinPart { Png = png, Scale = 1 }, Centered = true };
+                Assert.ThrowsAny<Exception>(() => CursorShape.FromSkin(skin, CursorShape.Default()));
+            }
+        }
+
+        [Fact]
+        public void TailIsPremultiplied()
+        {
+            using (var art = BitmapArt.FromPng(TestImages.Png(64, 64, Color.FromArgb(128, 255, 255, 255))))
+            {
+                byte[] tail = CursorRenderer.RenderTail(art);
+                int i = (32 * 64 + 32) * 4;
+                Assert.InRange(tail[i + 3], 126, 130);
+                Assert.InRange(tail[i], 124, 132); // 255 × 128/255, not 255
+            }
+        }
+
+        [Fact]
+        public void BuiltinArtRendersAtEverySize()
+        {
+            for (int n = 16; n <= 128; n += 7)
+                using (BuiltinArt arrow = BuiltinArt.Arrow())
+                    CursorRenderer.Render(arrow, n);
+            using (BuiltinArt target = BuiltinArt.Target())
+                Assert.Equal(26, CursorRenderer.Render(target, 26).Size);
+        }
+    }
+}

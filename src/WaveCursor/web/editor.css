@@ -1,0 +1,98 @@
+/* The rules osu!wave's cursor editor uses, taken from osu!wave src/style.css and src/cursor.css,
+   Copyright (c) 2026 tohrumeow, MIT License. Manrope: SIL Open Font License 1.1 (manrope-LICENSE.txt). */
+@font-face{font-family:Manrope;src:url(manrope.woff2);font-weight:200 800}
+@font-face{font-family:Manrope;src:url(manrope-cyr.woff2);unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-weight:200 800}
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;--pink:#ff80ab;--muted:#aaa8af;--panel:#1b1b1e;--base:#101012;
+  --line:#ffffff16;--slider:var(--pink);--arrow:default;--aim:pointer;--scrub:pointer;--grain:.0442
+}
+body{margin:0;background:var(--panel);color:#f7f6f7;font:520 14px Manrope,"Segoe UI",sans-serif;user-select:none;overflow:hidden;cursor:var(--arrow)}
+button,.cursorRow{display:flex;align-items:center}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit;background:none;border:none}
+button,select,input[type=checkbox]{cursor:var(--aim)}
+button{justify-content:center;gap:8px;border-radius:6px;min-width:34px;height:34px;color:var(--muted);font-weight:620;transition:background .15s,color .15s,transform .15s}
+button:hover{background:#ffffff0b;color:white}
+button:active{transform:scale(.94)}
+button:disabled{opacity:.45;cursor:var(--arrow)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pink);outline-offset:-2px}
+svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+h1,h2{margin:0;line-height:1.2}
+h2{font-size:25px;font-weight:740;letter-spacing:-1px}
+select{background:#ffffff08;border-radius:6px;padding:0 14px;gap:9px;color:var(--muted);border:1px solid #ffffff15}
+select{height:34px;padding:0 6px;background:var(--base);cursor:var(--aim)}
+input[type=range]{appearance:none;min-width:0;height:16px;margin:0;padding:0;cursor:var(--scrub);background:none}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:5px;background:linear-gradient(to right,var(--slider) var(--progress,0%),#ffffff38 0)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;margin-top:-3.5px;border-radius:50%;background:white;box-shadow:0 1px 4px #0005}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#ffffff29;border-radius:4px}
+p{color:var(--muted);line-height:1.55}
+.pink{background:var(--pink);color:#281725;padding:0 20px}
+.pink:hover{background:#ff99c6;color:#241522}
+
+/* The window is the dialog: same panel, padding and grain, without the floating frame. */
+dialog{background:var(--panel);border:none;border-radius:0;width:450px;padding:26px;color:white;margin:0;position:relative;display:block}
+dialog{
+  --wash:rgb(from var(--panel) r g b / calc(1 - var(--grain,0)));
+  background-image:linear-gradient(var(--wash),var(--wash)),var(--paper,none)
+}
+.exit{position:absolute;top:21px;right:20px}
+dialog[open]{animation:waveFade .17s ease-out}
+@keyframes waveFade{from{opacity:0}}
+
+#cursorEditor input[type=checkbox]{appearance:none;width:36px;height:20px;padding:3px;margin:0;border-radius:20px;background:#424146;transition:background .16s ease-out}
+#cursorEditor input[type=checkbox]:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .16s ease-out}
+#cursorEditor input:checked{background:var(--pink)}
+#cursorEditor input:checked:before{transform:translateX(16px);background:#20161c}
+
+/* src/cursor.css */
+.waveTrail,.wavePress{position:fixed;inset:0 auto auto 0;z-index:200;pointer-events:none;width:0;height:0}
+.waveTrail canvas{position:absolute;pointer-events:none}
+.wavePress{z-index:201}
+.wavePress i{display:block;position:absolute;background:center/contain no-repeat;scale:1.22;transition:scale .09s ease-out}
+.wavePress.released i{scale:1;transition:scale .14s ease-out}
+@starting-style{.wavePress i{scale:1}}
+.wavePress.pulse i{border-radius:50%;border:2px solid var(--pink);animation:cursorPulse .24s ease-out both}
+@keyframes cursorPulse{from{scale:.45;opacity:.9}to{scale:1.6;opacity:0}}
+.wavePressed,.wavePressed *{cursor:none!important}
+.cursorRow{display:flex;align-items:center;gap:12px;justify-content:space-between;font-weight:600}
+#cursorImport{font-size:13px;font-weight:650;flex:none;color:var(--pink);padding-inline:7px}
+#cursorImport svg{width:16px}
+#cursorEditor{width:450px}
+#cursorEditor p{font-size:12px;margin:6px 0 16px}
+#cursorName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cursorStage{display:grid;grid-template-columns:96px 1fr;gap:12px;margin:17px 0 20px}
+#cursorPoint,#cursorTry{
+  height:96px;border-radius:7px;outline:1px solid var(--line);background:#121215;
+  background-image:radial-gradient(#ffffff15 .9px,transparent 1px);background-size:8px 8px
+}
+#cursorPoint{position:relative;width:96px;padding:0;cursor:crosshair;transform:none}
+#cursorPoint:focus-visible{outline:2px solid var(--pink)}
+#cursorPoint img{width:100%;height:100%;pointer-events:none}
+#cursorPoint i{
+  position:absolute;transform:translate(-50%,-50%);pointer-events:none;border-radius:50%;
+  width:9px;height:9px;border:2px solid white;box-shadow:0 0 0 1px #000b;background:var(--pink)
+}
+#cursorTry{display:grid;place-items:center;text-align:center;padding:8px;font-size:12px;color:var(--muted);cursor:none}
+/* The preview cursor, drawn by the page (see showGhost in editor.js). Above the trail, below the press. */
+.tryCursor{position:fixed;left:0;top:0;z-index:200;pointer-events:none;image-rendering:auto}
+.waveTrail{z-index:199}
+#cursorEditor label{margin:18px 0}
+#cursorEditor select{font-size:13px}
+#cursorSkins{width:100%;text-overflow:ellipsis}
+#cursorSize,#cursorTrailLength,#cursorTrailWidth{margin-left:auto;width:52%}
+#cursorValue,#cursorTrailLengthValue,#cursorTrailWidthValue{color:var(--pink);min-width:100px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+/* Trail options sit closer under the trail switch they belong to. */
+#cursorEditor label.trailOption{margin:-4px 0 18px}
+#cursorError{color:var(--pink)}
+#cursorEditor #cursorAllRow{margin:18px 0 0}
+#cursorEditor #cursorAllHint{margin:4px 0 0}
+/* Footer: Reset on the left; Revert, Apply (or Keep during the 15 s check) and Done on the right. */
+.cursorActions{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
+.cursorActions .cursorRow{justify-content:flex-end;gap:8px}
+#cursorReset{margin-right:auto}
+.cursorActions button{white-space:nowrap;flex:none}
+#cursorTest,#cursorKeep{min-width:92px;font-variant-numeric:tabular-nums}
+#cursorEditor #cursorState{font-size:12px;margin:10px 0 0;color:#cac4ce;line-height:1.5}
+#cursorEditor #cursorState.error{color:var(--pink)}

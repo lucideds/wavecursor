@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace WaveCursor
+{
+    /// <summary>What the tray needs from a settings window.</summary>
+    internal interface ICursorEditor
+    {
+        CursorShape Draft { get; }
+        void OnSessionState();
+    }
+
+    /// <summary>
+    /// The cursor editor as osu!wave draws it: its dialog markup, CSS and editor script (web/*), shown in WebView2.
+    /// The page only draws and reports; skins, settings and the Windows session stay in this process.
+    /// Pages come from resources inside the exe at https://wavecursor.local/; nothing else can load.
+    /// </summary>
+    internal sealed class WebSettingsForm : Form, ICursorEditor
+    {
+        const string Origin = "https://wavecursor.local/";
+        const string BadSkin = "Could not load cursor. Choose a skin with cursor.png or a visible PNG up to 1024 × 1024 and 2 MB.";
+        const int CssWidth = 450;
+
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        readonly TrayApp app;
+        readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Theme.Panel };
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
+        List<SkinEntry> entries = new List<SkinEntry>();
+        int cssHeight = 640;
+        bool ready;
+
+        public CursorShape Draft { get; private set; }
+
+        /// <summary>True when the Edge WebView2 runtime is installed (always on Windows 11).</summary>
+        public static bool Available
+        {
+            get
+            {
+                try { return !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
+                catch { return false; }
+            }
+        }
+
+        public WebSettingsForm(TrayApp app)
+        {
+            this.app = app;
+            Draft = app.Settings.Applied.Clone();
+            Text = AppInfo.Name;
+            BackColor = Theme.Panel;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.None;
+            ShowInTaskbar = true;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Controls.Add(web);
+            FitToPage();
+            app.SettingsChanged += OnAppSettingsChanged;
+            DpiChanged += (s, e) => FitToPage();
+            Load += async (s, e) => await Start();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams p = base.CreateParams;
+                p.ClassStyle |= 0x20000;   // CS_DROPSHADOW
+                p.Style |= 0x00020000;     // WS_MINIMIZEBOX, so the taskbar button can minimise it
+                return p;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            int round = 2; // DWMWCP_ROUND on Windows 11
+            try { DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch (DllNotFoundException) { }
+            Theme.DarkTitleBar(Handle);
+        }
+
+        void FitToPage()
+        {
+            float scale = DeviceDpi / 96f;
+            ClientSize = new Size((int)Math.Ceiling(CssWidth * scale), (int)Math.Ceiling(cssHeight * scale));
+        }
+
+        async System.Threading.Tasks.Task Start()
+        {
+            try
+            {
+                string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.SettingsFolder, "WebView2");
+                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, data);
+                await web.EnsureCoreWebView2Async(environment);
+            }
+            catch (Exception e)
+            {
+                MessageBox.Show(this, "The settings window couldn't start WebView2: " + e.Message, AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+                return;
+            }
+            CoreWebView2 core = web.CoreWebView2;
+            CoreWebView2Settings settings = core.Settings;
+#if !DEBUG
+            settings.AreDevToolsEnabled = false;
+#endif
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            settings.IsZoomControlEnabled = false;
+            settings.AreBrowserAcceleratorKeysEnabled = false;
+            settings.IsGeneralAutofillEnabled = false;
+            settings.IsPasswordAutosaveEnabled = false;
+            core.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += Serve;
+            core.NavigationStarting += (s, e) => { if (!e.Uri.StartsWith(Origin, StringComparison.Ordinal)) e.Cancel = true; };
+            core.NewWindowRequested += (s, e) => e.Handled = true;
+            core.WebMessageReceived += Received;
+            core.Navigate(Origin + "editor.html");
+        }
+
+        // ------------------------------------------------------------ page files
+
+        static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { ".html", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" },
+            { ".svg", "image/svg+xml" }, { ".woff2", "font/woff2" },
+        };
+
+        void Serve(object sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            string path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            Stream stream = path.Length == 0 || path.Contains("..") ? null :
+                Assembly.GetExecutingAssembly().GetManifestResourceStream("web/" + path);
+            string type;
+            if (stream == null || !Types.TryGetValue(Path.GetExtension(path), out type))
+            {
+                if (stream != null) stream.Dispose();
+                e.Response = web.CoreWebView2.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+                return;
+            }
+            e.Response = web.CoreWebView2.Environment.CreateWebResourceResponse(stream, 200, "OK",
+                "Content-Type: " + type + "\r\nCache-Control: no-store");
+        }
+
+        // ------------------------------------------------------------ messages
+
+        void Post(string type, Dictionary<string, object> data = null)
+        {
+            if (!ready || web.CoreWebView2 == null) return;
+            var message = data ?? new Dictionary<string, object>();
+            message["type"] = type;
+            web.CoreWebView2.PostWebMessageAsJson(json.Serialize(message));
+        }
+
+        void Received(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (!e.Source.StartsWith(Origin, StringComparison.Ordinal)) return;
+            Dictionary<string, object> m;
+            try { m = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); }
+            catch { return; }
+            object type;
+            if (m == null || !m.TryGetValue("type", out type)) return;
+            switch (type as string)
+            {
+                case "ready":
+                    ready = true;
+                    Post("lazer", new Dictionary<string, object> { { "on", SkinCatalogue.LazerDetected() } });
+                    ListSkins();
+                    SendDraft();
+                    OnSessionState();
+                    break;
+                case "height":
+                    cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));
+                    FitToPage();
+                    break;
+                case "drag":
+                    ReleaseCapture();
+                    SendMessageW(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); // WM_NCLBUTTONDOWN, HTCAPTION
+                    break;
+                case "change": Change(m); break;
+                case "pick":
+                    int index = Number(m, "index", -1);
+                    if (index >= 0 && index < entries.Count) Choose(entries[index].CursorPath);
+                    break;
+                case "open": OpenFile(); break;
+                case "folder": AddFolder(); break;
+                case "reset": SetDraft(CursorShape.Default()); break;
+                case "test": app.Test(Draft); break;
+                case "keep": app.Session.Keep(); break;
+                case "restore": app.Session.Restore(); break;
+                case "close": Close(); break;
+            }
+        }
+
+        static int Number(Dictionary<string, object> m, string key, int fallback)
+        {
+            object v;
+            try { return m.TryGetValue(key, out v) ? Convert.ToInt32(v) : fallback; } catch { return fallback; }
+        }
+
+        static bool Fraction(Dictionary<string, object> m, string key, out double value)
+        {
+            object v;
+            value = 0;
+            try { if (!m.TryGetValue(key, out v)) return false; value = Convert.ToDouble(v); }
+            catch { return false; }
+            return !double.IsNaN(value) && value >= 0 && value <= 1;
+        }
+
+        /// <summary>The page changed size, hotspot or trail. Validate, then follow osu!wave: a new shape ends the session.</summary>
+        void Change(Dictionary<string, object> m)
+        {
+            int size = Number(m, "size", Draft.Size);
+            double x, y;
+            if (size < 16 || size > 128 || !Fraction(m, "x", out x) || !Fraction(m, "y", out y)) return;
+            Draft.Size = size;
+            Draft.X = x;
+            Draft.Y = y;
+            object corner, trail, all;
+            if (m.TryGetValue("corner", out corner) && corner is bool) Draft.Corner = (bool)corner;
+            if (m.TryGetValue("trail", out trail) && trail is bool) Draft.Trail = (bool)trail;
+            if (m.TryGetValue("allPointers", out all) && all is bool) Draft.AllPointers = (bool)all;
+            int length = Number(m, "trailLength", Draft.TrailLength), width = Number(m, "trailWidth", Draft.TrailWidth);
+            if (length >= CursorTrail.MinLife && length <= CursorTrail.MaxLife) Draft.TrailLength = length;
+            if (width >= CursorTrail.MinWidth && width <= CursorTrail.MaxWidth) Draft.TrailWidth = width;
+            EndChangedSession();
+            app.SyncTrail();
+            app.SaveTrailOf(Draft);
+        }
+
+        void EndChangedSession()
+        {
+            if (app.Session.Running && !Draft.SameShape(app.Session.Shape)) app.Session.Restore();
+        }
+
+        void SendDraft()
+        {
+            Post("draft", new Dictionary<string, object>
+            {
+                { "draft", new Dictionary<string, object>
+                    {
+                        { "name", Draft.Name }, { "size", Draft.Size }, { "x", Draft.X }, { "y", Draft.Y },
+                        { "corner", Draft.Corner }, { "trail", Draft.Trail },
+                        { "trailLength", Draft.TrailLength }, { "trailWidth", Draft.TrailWidth },
+                        { "allPointers", Draft.AllPointers },
+                        { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
+                        { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
+                    } },
+            });
+        }
+
+        void SetDraft(CursorShape shape)
+        {
+            Draft = shape;
+            EndChangedSession();
+            SendDraft();
+            app.SyncTrail();
+        }
+
+        // ------------------------------------------------------------ skins
+
+        IEnumerable<string> Roots() { return app.Settings.StableRoots.Concat(SkinCatalogue.DefaultStableRoots()); }
+
+        void ListSkins()
+        {
+            entries = SkinCatalogue.Installed(Roots());
+            Post("skins", new Dictionary<string, object> { { "skins", entries.Select(s => s.Label).ToArray() } });
+        }
+
+        void Choose(string file)
+        {
+            try { SetDraft(CursorShape.FromSkin(SkinCatalogue.Read(file), Draft)); }
+            catch { Post("error", new Dictionary<string, object> { { "text", BadSkin } }); }
+        }
+
+        void OpenFile()
+        {
+            using (var dialog = new OpenFileDialog { Filter = "osu! skins and images (*.osk;*.png)|*.osk;*.png", Title = "Choose cursor" })
+            {
+                string skinsDir = Roots().Select(r => Path.Combine(r, "Skins")).FirstOrDefault(Directory.Exists);
+                if (skinsDir != null) dialog.InitialDirectory = skinsDir;
+                if (dialog.ShowDialog(this) == DialogResult.OK) Choose(dialog.FileName);
+            }
+        }
+
+        void AddFolder()
+        {
+            using (var dialog = new FolderBrowserDialog { Description = "Choose your osu! folder (the one with Skins in it, or Songs)." })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string folder = dialog.SelectedPath;
+                if (!app.Settings.StableRoots.Contains(folder, StringComparer.OrdinalIgnoreCase) && app.Settings.StableRoots.Count < 32)
+                {
+                    app.Settings.StableRoots.Add(folder);
+                    app.SaveSettings();
+                }
+                ListSkins();
+            }
+        }
+
+        // ------------------------------------------------------------ session
+
+        public void OnSessionState()
+        {
+            SessionState state = app.Session.State;
+            string name = state == SessionState.Trial ? "trial" : state == SessionState.Active ? "active" :
+                          state == SessionState.Error ? "error" : state == SessionState.Spawning ? "spawning" : "off";
+            Post("status", new Dictionary<string, object> { { "state", name }, { "text", app.Session.ErrorText } });
+        }
+
+        void OnAppSettingsChanged(object sender, EventArgs e)
+        {
+            Post("trail", new Dictionary<string, object> { { "on", Draft.Trail } });
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // Closing during a trial means "no": put the previous cursor back (matches osu!wave).
+            if (app.Session.State == SessionState.Trial || app.Session.State == SessionState.Spawning) app.Session.Restore();
+            base.OnFormClosing(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                app.SettingsChanged -= OnAppSettingsChanged;
+                web.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

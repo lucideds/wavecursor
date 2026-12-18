@@ -1,0 +1,76 @@
+# Builds, tests and packages wave cursor on Windows.
+# Every push and pull request uploads the portable zip as a build artifact.
+# Pushing a tag like v0.1.0 also publishes it as a GitHub release.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        run: dotnet build wavecursor.sln -c Release -nologo
+
+      # LiveCursor tests change the real system pointer, so they never run here.
+      - name: Test
+        run: dotnet test wavecursor.sln -c Release --no-build --filter "Category!=LiveCursor" -nologo --logger "console;verbosity=normal"
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $bin = 'src\WaveCursor\bin\Release\net48'
+          [xml]$proj = Get-Content 'src\WaveCursor\WaveCursor.csproj'
+          $version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
+          $name = "wavecursor-$version"
+          $stage = Join-Path 'dist' $name
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item "$bin\wavecursor.exe", "$bin\wavecursor.exe.config" $stage
+          # WebView2 for the settings window (the WPF assembly isn't used).
+          Copy-Item "$bin\Microsoft.Web.WebView2.Core.dll", "$bin\Microsoft.Web.WebView2.WinForms.dll" $stage
+          Copy-Item -Recurse "$bin\runtimes" $stage
+          Copy-Item README.md, LICENSE $stage
+          Copy-Item 'src\WaveCursor\web\manrope-LICENSE.txt' $stage
+          "name=$name" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.name }}/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifact
+
+      - name: Zip
+        run: |
+          cd artifact
+          for dir in */; do (cd "$dir" && zip -r "../../${dir%/}.zip" .); done
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" wavecursor-*.zip --repo "$GITHUB_REPOSITORY" --title "wave cursor $GITHUB_REF_NAME" --generate-notes

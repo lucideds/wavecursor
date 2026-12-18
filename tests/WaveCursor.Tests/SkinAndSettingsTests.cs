@@ -1,0 +1,216 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Xunit;
+
+namespace WaveCursor.Tests
+{
+    public class SkinCatalogueTests : IDisposable
+    {
+        readonly string temp = Path.Combine(Path.GetTempPath(), "wavecursor-tests-" + Guid.NewGuid().ToString("N"));
+        public SkinCatalogueTests() { Directory.CreateDirectory(temp); }
+        public void Dispose() { try { Directory.Delete(temp, true); } catch { } }
+
+        static readonly byte[] Small = TestImages.Png(32, 32, Color.Red);
+        static readonly byte[] Big = TestImages.Png(64, 64, Color.Blue);
+
+        [Fact]
+        public void OskPrefers2xAndReadsCursorCentre()
+        {
+            using (var zip = TestImages.Zip(("cursor.png", Small), ("cursor@2x.png", Big), ("skin.ini", Encoding.UTF8.GetBytes("[General]\r\n  cursorcentre : 0\r\n"))))
+            {
+                SkinData skin = SkinCatalogue.ReadOsk(zip, "a.osk");
+                Assert.Equal(64, TestImages.Width(skin.Base.Png));
+                Assert.Equal(2, skin.Base.Scale);
+                Assert.False(skin.Centered);
+            }
+            using (var zip = TestImages.Zip(("cursor.png", Small), ("skin.ini", Encoding.UTF8.GetBytes("CursorCentre: 1"))))
+                Assert.True(SkinCatalogue.ReadOsk(zip, "a.osk").Centered);
+        }
+
+        [Fact]
+        public void OskInNestedFolderWithMiddleAndTrail()
+        {
+            using (var zip = TestImages.Zip(("My Skin/cursor.png", Small), ("My Skin/cursormiddle@2x.png", Big), ("My Skin/cursortrail.png", Small)))
+            {
+                SkinData skin = SkinCatalogue.ReadOsk(zip, "a.osk");
+                Assert.Equal(2, skin.Middle.Scale);
+                Assert.NotNull(skin.Trail);
+            }
+        }
+
+        [Fact]
+        public void RootCursorWinsOverNested()
+        {
+            using (var zip = TestImages.Zip(("x/cursor.png", Small), ("cursor.png", Big)))
+                Assert.Equal(64, TestImages.Width(SkinCatalogue.ReadOsk(zip, "a.osk").Base.Png));
+        }
+
+        [Fact]
+        public void IgnoresEntriesOutsideWhitelist()
+        {
+            using (var zip = TestImages.Zip(("a/b/cursor.png", Small), ("cursor.jpg", Small), ("a/b/c/cursor@2x.png", Small), ("hitcircle.png", Small)))
+                Assert.Throws<InvalidDataException>(() => SkinCatalogue.ReadOsk(zip, "a.osk"));
+        }
+
+        [Fact]
+        public void SkipsOversizeEntry()
+        {
+            var noise = new byte[SkinCatalogue.MaxPng + 8192];
+            new Random(1).NextBytes(noise);
+            Array.Copy(Big, noise, Big.Length);
+            using (var zip = TestImages.Zip(("cursor@2x.png", noise), ("cursor.png", Small)))
+                Assert.Equal(32, TestImages.Width(SkinCatalogue.ReadOsk(zip, "a.osk").Base.Png));
+        }
+
+        [Fact]
+        public void ZipBombCapStopsInflating()
+        {
+            using (var stream = new MemoryStream(new byte[1000]))
+                Assert.Throws<InvalidDataException>(() => SkinCatalogue.ReadCapped(stream, 999));
+            using (var stream = new MemoryStream(new byte[1000]))
+                Assert.Equal(1000, SkinCatalogue.ReadCapped(stream, 1000).Length);
+        }
+
+        [Fact]
+        public void PngChecks()
+        {
+            SkinCatalogue.CheckPng(TestImages.Png(1024, 1, Color.Red));
+            Assert.Throws<InvalidDataException>(() => SkinCatalogue.CheckPng(TestImages.Png(1025, 1, Color.Red)));
+            Assert.Throws<InvalidDataException>(() => SkinCatalogue.CheckPng(Encoding.ASCII.GetBytes("GIF89a this is not a png at all....")));
+        }
+
+        [Fact]
+        public void StableFoldersSongsAndSiblings()
+        {
+            string skins = Path.Combine(temp, "osu!", "Skins");
+            string one = Directory.CreateDirectory(Path.Combine(skins, "beta")).FullName;
+            string two = Directory.CreateDirectory(Path.Combine(skins, "Alpha")).FullName;
+            Directory.CreateDirectory(Path.Combine(skins, "no cursor"));
+            Directory.CreateDirectory(Path.Combine(temp, "osu!", "Songs"));
+            File.WriteAllBytes(Path.Combine(one, "cursor.png"), Small);
+            File.WriteAllBytes(Path.Combine(one, "cursor@2x.png"), Big);
+            File.WriteAllBytes(Path.Combine(one, "cursortrail.png"), Small);
+            File.WriteAllText(Path.Combine(one, "skin.ini"), "CursorCentre: 0");
+            File.WriteAllBytes(Path.Combine(two, "cursor.png"), Small);
+
+            var found = SkinCatalogue.Installed(new[] { Path.Combine(temp, "osu!", "Songs"), Path.Combine(temp, "osu!") });
+            Assert.Equal(new[] { "Alpha", "beta" }, found.Select(f => f.Name).ToArray());
+            Assert.EndsWith("cursor@2x.png", found[1].CursorPath);
+            Assert.Equal("stable · beta", found[1].Label);
+
+            SkinData skin = SkinCatalogue.Read(found[1].CursorPath);
+            Assert.Equal("beta", skin.Name);
+            Assert.False(skin.Centered);
+            Assert.NotNull(skin.Trail);
+
+            string loose = Path.Combine(temp, "arrow.png");
+            File.WriteAllBytes(loose, Small);
+            SkinData single = SkinCatalogue.Read(loose);
+            Assert.Equal("arrow.png", single.Name);
+            Assert.True(single.Centered);
+            Assert.Null(single.Trail);
+        }
+
+        [Fact]
+        public void SkipsJunctionedSkinFolders()
+        {
+            string skins = Directory.CreateDirectory(Path.Combine(temp, "root", "Skins")).FullName;
+            string real = Directory.CreateDirectory(Path.Combine(temp, "elsewhere")).FullName;
+            File.WriteAllBytes(Path.Combine(real, "cursor.png"), Small);
+            var mk = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + Path.Combine(skins, "linked") + "\" \"" + real + "\"")
+                { CreateNoWindow = true, UseShellExecute = false });
+            mk.WaitForExit();
+            Assert.Equal(0, mk.ExitCode);
+            Assert.Empty(SkinCatalogue.Installed(new[] { Path.Combine(temp, "root") }));
+        }
+
+        [Fact]
+        public void FileAssociationCommand()
+        {
+            Assert.Equal(@"C:\Games\osu!\osu!.exe", SkinCatalogue.ExeFromCommand("\"C:\\Games\\osu!\\osu!.exe\" \"%1\""));
+            Assert.Equal(@"C:\osu\osu!.exe", SkinCatalogue.ExeFromCommand(@"C:\osu\osu!.exe %1"));
+            Assert.Null(SkinCatalogue.ExeFromCommand(""));
+            Assert.Null(SkinCatalogue.ExeFromCommand("\"C:\\x\\notexe.bat\" %1"));
+        }
+
+        [Fact]
+        public void FromSkinBuilds128ImageAnd64Tail()
+        {
+            var skin = new SkinData { Name = "s", Base = new SkinPart { Png = Big, Scale = 2 }, Trail = new SkinPart { Png = Small, Scale = 1 }, Centered = false };
+            CursorShape shape = CursorShape.FromSkin(skin, CursorShape.Default());
+            Assert.Equal(128, CursorShape.PngSize(shape.Image));
+            Assert.Equal(64, CursorShape.PngSize(shape.Tail));
+            Assert.True(shape.Corner);
+            Assert.Equal(0, shape.X);
+            Assert.True(shape.IsValid());
+            Assert.Equal(16384, shape.ToPayload().Tail.Length);
+        }
+    }
+
+    public class SettingsTests
+    {
+        [Fact]
+        public void CorruptOrOutOfRangeGivesDefaults()
+        {
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{not json")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":200,\"x\":0,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":2,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"image\":\"AAAA\"}}")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":2}")).Applied.Size);
+            Assert.Equal(64, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0}}")).Applied.Size);
+            // Files from before trail options load with osu!wave's trail; out-of-range options mean defaults.
+            AppSettings old = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0}}"));
+            Assert.Equal(145, old.Applied.TrailLength);
+            Assert.Equal(100, old.Applied.TrailWidth);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":5000}}")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailWidth\":1}}")).Applied.Size);
+            AppSettings tuned = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":400,\"trailWidth\":200}}"));
+            Assert.Equal(400, tuned.Applied.TrailLength);
+            Assert.Equal(200, tuned.Applied.TrailWidth);
+        }
+
+        [Fact]
+        public void SaveLoadRoundTripAtomically()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "wavecursor-settings-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir, "settings.json");
+            try
+            {
+                var settings = new AppSettings { KeptOnce = true };
+                settings.Applied.Size = 77;
+                settings.Applied.AllPointers = true;
+                settings.StableRoots.Add(@"D:\osu!");
+                settings.Save(path);
+                settings.Applied.Size = 78;
+                settings.Save(path); // replaces the existing file
+                AppSettings loaded = AppSettings.Load(path);
+                Assert.Equal(78, loaded.Applied.Size);
+                Assert.True(loaded.Applied.AllPointers);
+                Assert.True(loaded.KeptOnce);
+                Assert.Equal(@"D:\osu!", loaded.StableRoots.Single());
+                Assert.False(File.Exists(path + ".tmp"));
+                Assert.Contains("\"applyAtSignIn\"", File.ReadAllText(path));
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        [Fact]
+        public void ShapeChangeDetection()
+        {
+            CursorShape a = CursorShape.Default(), b = a.Clone();
+            b.Trail = true;
+            b.Name = "other";
+            b.TrailLength = 500;
+            b.TrailWidth = 50;
+            Assert.True(a.SameShape(b)); // trail options change live, without a new trial
+            b.AllPointers = true;
+            Assert.False(a.SameShape(b)); // which pointers change needs a new trial
+            b.Size = 31;
+            Assert.False(a.SameShape(b));
+        }
+    }
+}
