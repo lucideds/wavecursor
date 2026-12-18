@@ -1,8 +1,8 @@
 // Ported from osu!wave scripts/cursor-trail.cs, Copyright (c) 2026 tohrumeow, MIT License.
 //
 // Optional, non-activating Windows trail, hidden over the owner's own windows
-// (the settings window has its own preview). Only keep the last 145 ms of motion,
-// never track mouse clicks.
+// (the settings window has its own preview). Only keep the last Life ms of motion
+// (145 by default), never track mouse clicks.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -14,7 +14,9 @@ using System.Windows.Forms;
 namespace WaveCursor {
 
 sealed class CursorTrail : IDisposable {
-    const int Limit = 1024;
+    // Largest trail window per side. A long trail flicked across a 4K screen spans well over
+    // 1024 px, and a smaller cap cut off its tail. Surfaces past Keep are freed when the trail fades.
+    const int Limit = 4096, Keep = 1024;
     // Trail lifetime in ms (osu!wave: 145) and width as a percentage of osu!wave's.
     public const int DefaultLife = 145, MinLife = 50, MaxLife = 600, DefaultWidth = 100, MinWidth = 25, MaxWidth = 300;
     int Life = DefaultLife;
@@ -162,6 +164,7 @@ sealed class CursorTrail : IDisposable {
     void Hide() {
         path.Clear();
         if (visible) { ShowWindow(window.Handle,0); visible=false; }
+        if (surface != null && (surface.Width > Keep || surface.Height > Keep)) ClearSurface();
     }
     public int Tick(long now) {
         if (window != null) Application.DoEvents();
