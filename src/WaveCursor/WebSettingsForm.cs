@@ -22,11 +22,12 @@ namespace WaveCursor
     /// <summary>
     /// The cursor editor as osu!wave draws it: its dialog markup, CSS and editor script (web/*), shown in WebView2.
     /// The page only draws and reports; skins, settings and the Windows session stay in this process.
-    /// Pages come from resources inside the exe at https://wavecursor.local/; nothing else can load.
+    /// Pages come from resources inside the exe at https://wavecursor.example/; nothing else can load.
+    /// Not a .local name: Chromium resolves those over mDNS first, which stalled page loads by about 2 seconds.
     /// </summary>
     internal sealed class WebSettingsForm : Form, ICursorEditor
     {
-        const string Origin = "https://wavecursor.local/";
+        const string Origin = "https://wavecursor.example/";
         const string BadSkin = "Could not load cursor. Choose a skin with cursor.png or a visible PNG up to 1024 × 1024 and 2 MB.";
         const int CssWidth = 450;
 
