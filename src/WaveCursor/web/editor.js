@@ -9,7 +9,9 @@
   const clamp=n=>Math.min(1,Math.max(0,n))
 
   // src/icons.js
-  const shapes={close:'M6 6L18 18M6 18L18 6',folder:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM3 10H21',back:'M15 5l-7 7 7 7'}
+  // gear: Feather "settings" (MIT).
+  const shapes={close:'M6 6L18 18M6 18L18 6',
+    gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',folder:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM3 10H21',back:'M15 5l-7 7 7 7'}
   document.querySelectorAll('[data-icon]').forEach(el=>{
     el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" data-shape="'+el.dataset.icon+'"><path d="'+shapes[el.dataset.icon]+'"/></svg>')
     if(el.title&&!el.textContent.trim())el.setAttribute('aria-label',el.title)
@@ -609,6 +611,10 @@
   }
   // Apply starts the 15 second check; Keep (with a countdown) confirms it; Revert puts Windows' pointers back.
   let countdown=0
+  // The Apply/Keep footer belongs to the cursor; on the app Settings screen it shows only while Keep is needed.
+  function syncActions(){
+    document.querySelector('.cursorActions').hidden=view==='settings'&&status!=='trial'&&status!=='error'
+  }
   function update(next,text){
     status=next
     const running=status==='trial'||status==='active'||status==='spawning'
@@ -630,6 +636,7 @@
       status==='error'?(text||'Pointer error. Check the pointer scheme in Windows mouse settings.'):''
     state.classList.toggle('error',status==='error')
     state.hidden=!state.textContent
+    syncActions()
   }
   function listSkins(names){
     skins.length=1
@@ -673,6 +680,7 @@
     else if(m.type==='saved')listSaved(m.names)
     else if(m.type==='savedError')savedError(m.text)
     else if(m.type==='hotkey')showHotkey(m)
+    else if(m.type==='about')byId('cursorAbout').textContent='wave cursor '+m.version
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
   })
 
@@ -795,17 +803,25 @@
   restore.onclick=()=>send('restore')
 
   // ------------------------------------------------------------ Customise menu
-  let customising=false
-  function customise(on){
-    customising=on
-    byId('cursorTop').hidden=byId('cursorMain').hidden=on
-    byId('cursorCustom').hidden=!on
-    byId('cursorBack').hidden=!on
-    byId('cursorHeading').textContent=on?'Customise':'wave cursor'
-    ;(on?document.querySelector('[role=tab][aria-selected=true]'):byId('cursorCustomise')).focus()
+  // Three screens: main, Customise and app Settings. Back (and Esc) returns to the one Settings was opened from.
+  let view='main',returnTo='main'
+  function show(next){
+    if(next==='settings'&&view!=='settings')returnTo=view
+    view=next
+    byId('cursorTop').hidden=byId('cursorMain').hidden=view!=='main'
+    byId('cursorCustom').hidden=view!=='custom'
+    byId('cursorSettings').hidden=view!=='settings'
+    document.querySelector('.cursorStage').hidden=view==='settings'
+    byId('cursorBack').hidden=view==='main'
+    byId('cursorHeading').textContent={main:'wave cursor',custom:'Customise',settings:'Settings'}[view]
+    byId('cursorGear').setAttribute('aria-pressed',view==='settings')
+    syncActions()
+    ;(view==='custom'?document.querySelector('[role=tab][aria-selected=true]'):view==='settings'?byId('cursorStartup'):byId('cursorCustomise')).focus()
   }
-  byId('cursorCustomise').onclick=()=>customise(true)
-  byId('cursorBack').onclick=()=>customise(false)
+  function back(){show(view==='settings'?returnTo:'main')}
+  byId('cursorCustomise').onclick=()=>show('custom')
+  byId('cursorBack').onclick=back
+  byId('cursorGear').onclick=()=>view==='settings'?back():show('settings')
   const tabs=[...document.querySelectorAll('[role=tab]')]
   function showTab(tab){
     for(const t of tabs){
@@ -878,7 +894,7 @@
   })
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return
-    if(customising)customise(false)
+    if(view!=='main')back()
     else send('close')
   })
   document.addEventListener('contextmenu',e=>e.preventDefault())

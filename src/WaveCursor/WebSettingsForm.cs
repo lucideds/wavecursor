@@ -185,6 +185,7 @@ namespace WaveCursor
                     SendStartup(null);
                     SendSaved();
                     SendHotkey(null);
+                    Post("about", new Dictionary<string, object> { { "version", AppInfo.Version } });
                     break;
                 case "height":
                     cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));

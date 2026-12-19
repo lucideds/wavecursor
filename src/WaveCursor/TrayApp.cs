@@ -65,7 +65,7 @@ namespace WaveCursor
             power.Changed += (s, e) => SyncTrail();
             hotkey = new HotkeyWindow(ToggleFromHotkey);
             if (Settings.HotkeyKey != 0 && !hotkey.Register(Settings.HotkeyModifiers, Settings.HotkeyKey))
-                tray.ShowBalloonTip(5000, AppInfo.Name, "The shortcut " + HotkeyText + " is taken by another app. Pick another in Settings → Customise → More.", ToolTipIcon.Warning);
+                tray.ShowBalloonTip(5000, AppInfo.Name, "The shortcut " + HotkeyText + " is taken by another app. Pick another under App settings (the gear in the settings window).", ToolTipIcon.Warning);
 
             Startup.Refresh();
             OnState();

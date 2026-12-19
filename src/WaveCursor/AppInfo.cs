@@ -10,6 +10,16 @@ namespace WaveCursor
         public const string InstanceMutex = @"Local\wavecursor-ui";
         public const string InstanceWindowClass = "wavecursor-instance";
 
+        /// <summary>The project's &lt;Version&gt;, e.g. 1.1.0.</summary>
+        public static string Version
+        {
+            get
+            {
+                System.Version v = typeof(AppInfo).Assembly.GetName().Version;
+                return v.Major + "." + v.Minor + "." + v.Build;
+            }
+        }
+
         /// <summary>
         /// Shared with osu!wave on purpose: two apps must never both own the system pointers,
         /// or one would save the other's replaced cursor as the "original".

@@ -38,6 +38,9 @@ dialog{
   background-image:linear-gradient(var(--wash),var(--wash)),var(--paper,none)
 }
 .exit{position:absolute;top:21px;right:20px}
+/* App settings sits left of close; lit while its screen is open. */
+#cursorGear{right:58px}
+#cursorGear[aria-pressed=true]{color:var(--pink);background:#ffffff0b}
 dialog[open]{animation:waveFade .17s ease-out}
 @keyframes waveFade{from{opacity:0}}
 
@@ -99,7 +102,7 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor #cursorState.error,#cursorEditor #cursorStartupHint.error{color:var(--pink)}
 
 /* Title row: Back appears in the Customise menu. */
-.cursorTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-right:40px}
+.cursorTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-right:80px}
 #cursorBack{margin-left:-9px}
 /* The way into the Customise menu, on the main screen. */
 #cursorEditor .cursorMore{margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
@@ -111,20 +114,20 @@ dialog[open]{animation:waveFade .17s ease-out}
 .cursorTabs button{flex:1;height:30px;font-size:13px}
 .cursorTabs button[aria-selected=true]{background:#ffffff14;color:white}
 #cursorCustom section{min-height:330px}
-#cursorEditor #cursorCustom label{margin:13px 0}
-#cursorEditor #cursorCustom p{margin:4px 0 0}
-#cursorEditor #cursorCustom select{min-width:150px}
+#cursorEditor .cursorPanel label{margin:13px 0}
+#cursorEditor .cursorPanel p{margin:4px 0 0}
+#cursorEditor .cursorPanel select{min-width:150px}
 /* Slider rows line up: name, slider, value. */
-#cursorCustom label.cursorRow:has(input[type=range]){display:grid;grid-template-columns:112px 1fr 62px;gap:12px}
-#cursorEditor #cursorCustom input[type=range]{width:100%;margin:0}
-#cursorEditor #cursorCustom label output{min-width:0}
-#cursorCustom h3{font-size:13px;font-weight:700;margin:20px 0 10px;color:#f7f6f7}
-#cursorCustom .cursorRow + .cursorRow{margin-top:8px}
-#cursorCustom input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
-#cursorCustom input[type=text]::placeholder{color:var(--muted)}
+.cursorPanel label.cursorRow:has(input[type=range]){display:grid;grid-template-columns:112px 1fr 62px;gap:12px}
+#cursorEditor .cursorPanel input[type=range]{width:100%;margin:0}
+#cursorEditor .cursorPanel label output{min-width:0}
+.cursorPanel h3{font-size:13px;font-weight:700;margin:20px 0 10px;color:#f7f6f7}
+.cursorPanel .cursorRow + .cursorRow{margin-top:8px}
+.cursorPanel input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
+.cursorPanel input[type=text]::placeholder{color:var(--muted)}
 #cursorHotkey{cursor:var(--aim);font-variant-numeric:tabular-nums}
 #cursorSaved{flex:1;min-width:0;text-overflow:ellipsis}
-#cursorCustom .cursorRow > button:not(.pink){flex:none;padding:0 10px}
+.cursorPanel .cursorRow > button:not(.pink){flex:none;padding:0 10px}
 #cursorEditor #cursorSavedHint.error,#cursorEditor #cursorHotkeyHint.error{color:var(--pink)}
 /* Click effect preview: grows and fades like the helper's (350 ms). */
 .waveRipple{position:fixed;inset:0 auto auto 0;z-index:202;pointer-events:none;width:0;height:0}
@@ -146,3 +149,7 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorClickRgb::-webkit-color-swatch{border:none;border-radius:3px}
 #cursorClickRgbValue{color:var(--pink);font-size:12px;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
 #cursorEditor #cursorClickRgbValue{cursor:inherit;text-decoration:none;min-width:56px}
+/* App settings: the first heading sits under the title, and the version line is quiet. */
+#cursorSettings h3:first-child{margin-top:14px}
+#cursorEditor #cursorSettings label{margin:12px 0 0}
+#cursorEditor #cursorAbout{margin:24px 0 0;padding-top:12px;border-top:1px solid var(--line)}

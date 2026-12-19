@@ -11,7 +11,8 @@ It's the system-cursor feature of osu!wave, split out on its own with no music p
 - **Customise** menu in the settings window:
   - **Look:** hue, saturation, brightness, opacity, a dark or light outline or a drop shadow, mirroring for left-handed use, and a colour cycle (an animated cursor that goes round the colour wheel every 1–20 s). The skin's own image is kept, so every setting can go back to normal; double-click a slider to reset it.
   - **Trail:** style, colour (match the cursor, pick a hue, or rainbow), length, width, opacity and fade, plus a **click effect**: a ring or pulse where you click, in the cursor's own colour, the trail's, or one you pick. These all change live, without a new trial.
-  - **More:** which pointers change, **saved cursors** (up to 24, also in the tray menu), and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
+  - **More:** which pointers change, and **saved cursors** (up to 24, also in the tray menu).
+- **App settings** (the gear next to close): **Launch at startup**, **Apply cursor at startup**, and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
 - **Trial first:** a new cursor goes back to your old one after 15 seconds unless you click **Keep**. A broken or invisible cursor can't lock you out.
 - The settings window is osu!wave's own cursor editor (same markup, CSS and Manrope font), shown with the Microsoft Edge WebView2 runtime that comes with Windows 11. On a PC without WebView2 a simpler built-in window opens instead.
 - No installer, nothing else to download (it uses .NET Framework 4.8, which ships with Windows 10 and 11), no network access, no telemetry.
@@ -28,7 +29,7 @@ Closing the window keeps the cursor on; the app stays in the tray. Right-click t
 - **Apply cursor / Restore Windows cursor**
 - **Trail** on or off (works live)
 - **Saved cursors:** try one; click **Keep** in the balloon to make it your cursor
-- **Launch at startup** and **Apply cursor at startup**, also in the settings window. The second needs Launch at startup and a cursor you've kept once; it skips the Keep countdown at sign-in because that cursor is known to work. Launch at startup shows as off if the app has moved since you turned it on; run the app from its new folder and it points itself there again.
+- **Launch at startup** and **Apply cursor at startup**, also under App settings in the settings window. The second needs Launch at startup and a cursor you've kept once; it skips the Keep countdown at sign-in because that cursor is known to work. Launch at startup shows as off if the app has moved since you turned it on; run the app from its new folder and it points itself there again.
 - **Reset Windows pointers**
 - **Quit** (puts your pointers back)
 

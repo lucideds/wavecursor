@@ -9,6 +9,7 @@
 </head>
 <body>
 <dialog id="cursorEditor" open>
+  <button class="exit" id="cursorGear" data-icon="gear" title="App settings" aria-pressed="false"></button>
   <button class="exit" id="cursorClose" data-icon="close" title="Close"></button>
   <div class="cursorTitle">
     <button id="cursorBack" data-icon="back" title="Back" hidden></button>
@@ -45,12 +46,9 @@
       <span>Colours, trail, click effects, saved cursors and more</span>
       <button id="cursorCustomise">Customise<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
-    <label class="cursorRow" id="cursorStartupRow">Launch at startup<input type="checkbox" id="cursorStartup"></label>
-    <label class="cursorRow" id="cursorStartupApplyRow" hidden>Apply cursor at startup<input type="checkbox" id="cursorStartupApply"></label>
-    <p id="cursorStartupHint" hidden></p>
   </div>
 
-  <div id="cursorCustom" hidden>
+  <div id="cursorCustom" class="cursorPanel" hidden>
     <div class="cursorTabs" role="tablist">
       <button role="tab" data-tab="look" aria-selected="true">Look</button>
       <button role="tab" data-tab="trail" aria-selected="false">Trail</button>
@@ -142,13 +140,22 @@
         <button class="pink" id="cursorSave">Save</button>
       </div>
       <p id="cursorSavedHint">Saved cursors are also in the tray menu.</p>
-      <h3>Shortcut</h3>
-      <div class="cursorRow">
-        <input type="text" id="cursorHotkey" readonly placeholder="Click, then press keys" aria-label="Shortcut that turns the cursor on and off">
-        <button id="cursorHotkeyClear">Clear</button>
-      </div>
-      <p id="cursorHotkeyHint">Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.</p>
     </section>
+  </div>
+
+  <!-- App settings: how wave cursor itself runs, not how the cursor looks. -->
+  <div id="cursorSettings" class="cursorPanel" hidden>
+    <h3>Startup</h3>
+    <label class="cursorRow" id="cursorStartupRow">Launch at startup<input type="checkbox" id="cursorStartup"></label>
+    <label class="cursorRow" id="cursorStartupApplyRow" hidden>Apply cursor at startup<input type="checkbox" id="cursorStartupApply"></label>
+    <p id="cursorStartupHint" hidden></p>
+    <h3>Shortcut</h3>
+    <div class="cursorRow">
+      <input type="text" id="cursorHotkey" readonly placeholder="Click, then press keys" aria-label="Shortcut that turns the cursor on and off">
+      <button id="cursorHotkeyClear">Clear</button>
+    </div>
+    <p id="cursorHotkeyHint">Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.</p>
+    <p id="cursorAbout"></p>
   </div>
 
   <p id="cursorError" role="status" hidden></p>
