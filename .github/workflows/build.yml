@@ -67,8 +67,12 @@ jobs:
 
       - name: Zip
         run: |
-          cd artifact
-          for dir in */; do (cd "$dir" && zip -r "../../${dir%/}.zip" .); done
+          # One artifact may land in artifact/<name>/ or straight in artifact/; zip whichever holds the app.
+          name="wavecursor-${GITHUB_REF_NAME#v}"
+          src=artifact
+          if [ -d "artifact/$name" ]; then src="artifact/$name"; fi
+          test -f "$src/wavecursor.exe"
+          (cd "$src" && zip -r "$GITHUB_WORKSPACE/$name.zip" .)
 
       - name: Publish release
         env:
