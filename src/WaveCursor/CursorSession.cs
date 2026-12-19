@@ -370,7 +370,7 @@ namespace WaveCursor
         static bool Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, long now)
         {
             bool down = CursorTrail.ButtonDown(tuned.Buttons);
-            double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / ShrinkTime;
+            double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / (double)ShrinkTime;
             pressedAt = now;
             pressing = Math.Max(0, Math.Min(1, pressing + (down ? dt : -dt)));
             int step = (int)Math.Floor(EaseInOut(pressing) * Pointer.Steps + 0.5);
