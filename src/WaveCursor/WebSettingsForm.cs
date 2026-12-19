@@ -270,6 +270,8 @@ namespace WaveCursor
             Draft.TrailColour = InRange(m, "trailColour", Draft.TrailColour, CursorShape.ColourMatch, CursorShape.ColourRainbow);
             Draft.TrailHue = InRange(m, "trailHue", Draft.TrailHue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
             Draft.Click = InRange(m, "click", Draft.Click, TrailTune.ClickOff, TrailTune.ClickPulse);
+            Draft.ClickColour = InRange(m, "clickColour", Draft.ClickColour, CursorShape.ClickMatchCursor, CursorShape.ClickCustom);
+            Draft.ClickRgb = InRange(m, "clickRgb", Draft.ClickRgb, 0, 0xFFFFFF);
             Draft.Hue = InRange(m, "hue", Draft.Hue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
             Draft.Saturation = InRange(m, "saturation", Draft.Saturation, CursorShape.MinLevel, CursorShape.MaxLevel);
             Draft.Brightness = InRange(m, "brightness", Draft.Brightness, CursorShape.MinLevel, CursorShape.MaxLevel);
@@ -306,6 +308,7 @@ namespace WaveCursor
                         { "opacity", Draft.Opacity }, { "edge", Draft.Edge }, { "mirror", Draft.Mirror }, { "cycle", Draft.Cycle },
                         { "trailOpacity", Draft.TrailOpacity }, { "trailFade", Draft.TrailFade }, { "trailStyle", Draft.TrailStyle },
                         { "trailColour", Draft.TrailColour }, { "trailHue", Draft.TrailHue }, { "click", Draft.Click },
+                        { "clickColour", Draft.ClickColour }, { "clickRgb", Draft.ClickRgb },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
                         { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
                     } },

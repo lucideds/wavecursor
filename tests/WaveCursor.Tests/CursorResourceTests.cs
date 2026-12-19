@@ -105,8 +105,8 @@ namespace WaveCursor.Tests
             Assert.Equal(lines[1], lines[2]);
             Assert.Equal("dot", lines[3]);
             Assert.Equal("plain", lines[4]);
-            // length (ms), width, opacity (%), fade, style, hue, rainbow, click effect
-            Assert.Equal("145 100 100 2 0 0 0 0", lines[5]);
+            // length (ms), width, opacity (%), fade, style, hue, rainbow, click effect, click colour (-1: the trail's)
+            Assert.Equal("145 100 100 2 0 0 0 0 -1", lines[5]);
             Assert.Equal("two", lines[6]);     // arrow and link only
             Assert.Equal("0", lines[7]);       // a still cursor
             Assert.Equal("", lines[8]);
@@ -173,23 +173,65 @@ namespace WaveCursor.Tests
             shape.TrailStyle = TrailTune.StyleRibbon;
             shape.Click = TrailTune.ClickRing;
             shape.Hue = 40;
-            Assert.Equal("300 250 150 3 2 40 0 1", shape.ToPayload().Serialize(1).Split('\n')[5]); // trail matches the cursor's hue
+            shape.ClickColour = CursorShape.ClickCustom;
+            shape.ClickRgb = 0x123456;
+            Assert.Equal("300 250 150 3 2 40 0 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]); // trail matches the cursor's hue
             shape.TrailColour = CursorShape.ColourCustom;
             shape.TrailHue = -90;
-            Assert.Equal("300 250 150 3 2 -90 0 1", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            Assert.Equal("300 250 150 3 2 -90 0 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]);
             shape.TrailColour = CursorShape.ColourRainbow;
-            Assert.Equal("300 250 150 3 2 40 1 1", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            Assert.Equal("300 250 150 3 2 40 1 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]);
+        }
+
+        [Fact]
+        public void ClickColourMatchesTheCursorTheTrailOrAPick()
+        {
+            CursorShape shape = CursorShape.Default();
+            shape.Click = TrailTune.ClickRing;
+            // The built-in arrow is mostly white, with a pink patch: the pink is its colour.
+            System.Drawing.Color arrow = System.Drawing.Color.FromArgb(shape.Tune().ClickRgb);
+            Assert.True(arrow.R > 200 && arrow.G < 160 && arrow.B > 120, arrow.ToString());
+            // Recolouring the cursor recolours the match.
+            shape.Hue = 180;
+            System.Drawing.Color turned = System.Drawing.Color.FromArgb(shape.Tune().ClickRgb);
+            Assert.True(turned.G > turned.R && turned.B > turned.R, turned.ToString());
+            shape.ClickColour = CursorShape.ClickMatchTrail;
+            Assert.Equal(-1, shape.Tune().ClickRgb);
+            shape.ClickColour = CursorShape.ClickCustom;
+            shape.ClickRgb = 0x00FF00;
+            Assert.Equal(0x00FF00, shape.Tune().ClickRgb);
+            Assert.True(shape.IsValid());
+            shape.ClickRgb = 0x1000000;
+            Assert.False(shape.IsValid());
+        }
+
+        [Fact]
+        public void MainColourPicksTheColourOrTheBiggerTone()
+        {
+            using (CursorArt red = BitmapArt.FromPng(TestImages.Png(32, 32, System.Drawing.Color.FromArgb(220, 30, 30))))
+                Assert.Equal(System.Drawing.Color.FromArgb(220, 30, 30).ToArgb(), CursorRenderer.MainColour(CursorRenderer.Render(red, 32)).ToArgb());
+            // No colour at all: white wins over a thinner black part.
+            var pixels = new Pixels(16, new byte[16 * 16 * 4]);
+            for (int i = 0; i < pixels.Bgra.Length; i += 4)
+            {
+                byte v = i < 16 * 4 * 4 ? (byte)0 : (byte)255; // top four rows black, the rest white
+                pixels.Bgra[i] = pixels.Bgra[i + 1] = pixels.Bgra[i + 2] = v; pixels.Bgra[i + 3] = 255;
+            }
+            Assert.Equal(System.Drawing.Color.White.ToArgb(), CursorRenderer.MainColour(pixels).ToArgb());
         }
 
         [Fact]
         public void TuneLineRoundTripsAndRejectsJunk()
         {
-            var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 2 };
+            var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 2, ClickRgb = 0xABCDEF };
             TrailTune back = TrailTune.Parse(tune.ToString());
             Assert.Equal(tune.ToString(), back.ToString());
             Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 2 0"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 181 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 0"));          // the old eight-number line
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 2 0 -1"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 181 0 0 -1"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 16777216"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -2"));
             Assert.Throws<ArgumentException>(() => TrailTune.Parse(null));
         }
 

@@ -240,7 +240,7 @@ sealed class CursorTrail : IDisposable {
     void PaintRipples(long now,Point pos) {
         if (ripples.Count==0) return;
         paint.SmoothingMode = SmoothingMode.AntiAlias;
-        Color colour = colours[stamps.Length-1];
+        Color colour = tune.ClickRgb >= 0 ? Color.FromArgb(tune.ClickRgb | unchecked((int)0xFF000000)) : colours[stamps.Length-1];
         foreach (Sample r in ripples) {
             double t = Math.Min(1,(now-r.at)/(double)RippleMs), ease = 1-(1-t)*(1-t);
             float radius = (float)(size*(.2+.6*ease)), cx = r.point.X-pos.X, cy = r.point.Y-pos.Y;

@@ -100,6 +100,74 @@ namespace WaveCursor
             return pixels;
         }
 
+        /// <summary>
+        /// The colour a person would call the cursor's colour. With enough clearly coloured pixels (2 % of the visible
+        /// ones), the average of the strongest 45° hue band; otherwise the average of its light or dark part, whichever
+        /// covers more. Same steps as mainColour() in web/editor.js.
+        /// </summary>
+        public static Color MainColour(Pixels pixels)
+        {
+            byte[] d = pixels.Bgra;
+            var bins = new double[24];
+            double visible = 0, coloured = 0;
+            for (int i = 0; i < d.Length; i += 4)
+            {
+                double a = d[i + 3] / 255.0;
+                if (a < .16) continue;
+                visible += a;
+                double r = d[i + 2] / 255.0, g = d[i + 1] / 255.0, b = d[i] / 255.0;
+                double max = Math.Max(r, Math.Max(g, b)), c = max - Math.Min(r, Math.Min(g, b));
+                if (c < .25) continue;
+                coloured += a;
+                bins[HueBin(r, g, b, max, c)] += a * c;
+            }
+            if (visible == 0) return DotColor;
+            double[] sum = new double[4];
+            if (coloured >= visible * .02)
+            {
+                int best = 0;
+                double bestScore = -1;
+                for (int k = 0; k < 24; k++)
+                {
+                    double score = bins[(k + 23) % 24] + bins[k] + bins[(k + 1) % 24];
+                    if (score > bestScore) { bestScore = score; best = k; }
+                }
+                for (int i = 0; i < d.Length; i += 4)
+                {
+                    double a = d[i + 3] / 255.0;
+                    if (a < .16) continue;
+                    double r = d[i + 2] / 255.0, g = d[i + 1] / 255.0, b = d[i] / 255.0;
+                    double max = Math.Max(r, Math.Max(g, b)), c = max - Math.Min(r, Math.Min(g, b));
+                    if (c < .25) continue;
+                    int bin = HueBin(r, g, b, max, c), off = (bin - best + 24) % 24;
+                    if (off > 1 && off < 23) continue;
+                    double w = a * c;
+                    sum[0] += r * w; sum[1] += g * w; sum[2] += b * w; sum[3] += w;
+                }
+            }
+            else
+            {
+                double[] light = new double[4], dark = new double[4];
+                for (int i = 0; i < d.Length; i += 4)
+                {
+                    double a = d[i + 3] / 255.0;
+                    if (a < .16) continue;
+                    double r = d[i + 2] / 255.0, g = d[i + 1] / 255.0, b = d[i] / 255.0;
+                    double[] part = (Math.Max(r, Math.Max(g, b)) + Math.Min(r, Math.Min(g, b))) / 2 >= .5 ? light : dark;
+                    part[0] += r * a; part[1] += g * a; part[2] += b * a; part[3] += a;
+                }
+                sum = light[3] >= dark[3] ? light : dark;
+            }
+            return Color.FromArgb(Byte(sum[0] / sum[3]), Byte(sum[1] / sum[3]), Byte(sum[2] / sum[3]));
+        }
+
+        static int HueBin(double r, double g, double b, double max, double c)
+        {
+            double h = max == r ? (g - b) / c % 6 : max == g ? (b - r) / c + 2 : (r - g) / c + 4;
+            h = (h * 60 % 360 + 360) % 360;
+            return Math.Min(23, (int)(h / 15));
+        }
+
         /// <summary>Rotates the hue of straight-alpha pixels, keeping HSL saturation and lightness.</summary>
         public static Pixels ShiftHue(Pixels pixels, int degrees)
         {

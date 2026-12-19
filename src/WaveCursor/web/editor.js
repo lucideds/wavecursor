@@ -127,11 +127,12 @@
     if(middle)put(middle.img,ratio*middle.ratio)
     return ctx
   }
-  function render(img,size,middle,look){
+  function render(img,size,middle,look){return renderCanvas(img,size,middle,look).toDataURL()}
+  function renderCanvas(img,size,middle,look){
     if(plain(look)){
       const ctx=draw(img,size,middle)
       visibleCheck(ctx.getImageData(0,0,size,size).data)
-      return ctx.canvas.toDataURL()
+      return ctx.canvas
     }
     const p=padOf(size,look),inner=size-2*p
     const drawn=draw(img,inner,middle).getImageData(0,0,inner,inner).data
@@ -149,8 +150,64 @@
     if(look.opacity<100)for(let i=3;i<d.length;i+=4)d[i]=round(d[i]*look.opacity/100)
     visibleCheck(d)
     ctx.putImageData(out,0,0)
-    return canvas.toDataURL()
+    return canvas
   }
+  // The colour a person would call the cursor's colour: the strongest 45° hue band when at least 2 % of the
+  // visible pixels are clearly coloured, else the light or dark part, whichever covers more.
+  // Same steps as CursorRenderer.MainColour in the app.
+  function mainColour(d){
+    const bins=new Float64Array(24)
+    let visible=0,coloured=0
+    const read=i=>{
+      const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,max=Math.max(r,g,b),c=max-Math.min(r,g,b)
+      let bin=-1
+      if(c>=.25){
+        let h=max===r?(g-b)/c%6:max===g?(b-r)/c+2:(r-g)/c+4
+        h=(h*60%360+360)%360
+        bin=Math.min(23,Math.floor(h/15))
+      }
+      return {r,g,b,c,bin,light:(max+Math.min(r,g,b))/2>=.5}
+    }
+    for(let i=0;i<d.length;i+=4){
+      const a=d[i+3]/255
+      if(a<.16)continue
+      visible+=a
+      const p=read(i)
+      if(p.bin<0)continue
+      coloured+=a
+      bins[p.bin]+=a*p.c
+    }
+    if(!visible)return 0xff80ab
+    let sum=[0,0,0,0]
+    if(coloured>=visible*.02){
+      let best=0,bestScore=-1
+      for(let k=0;k<24;k++){
+        const score=bins[(k+23)%24]+bins[k]+bins[(k+1)%24]
+        if(score>bestScore){bestScore=score;best=k}
+      }
+      for(let i=0;i<d.length;i+=4){
+        const a=d[i+3]/255
+        if(a<.16)continue
+        const p=read(i)
+        if(p.bin<0)continue
+        const off=(p.bin-best+24)%24
+        if(off>1&&off<23)continue
+        const w=a*p.c
+        sum[0]+=p.r*w;sum[1]+=p.g*w;sum[2]+=p.b*w;sum[3]+=w
+      }
+    }else{
+      const light=[0,0,0,0],dark=[0,0,0,0]
+      for(let i=0;i<d.length;i+=4){
+        const a=d[i+3]/255
+        if(a<.16)continue
+        const p=read(i),part=p.light?light:dark
+        part[0]+=p.r*a;part[1]+=p.g*a;part[2]+=p.b*a;part[3]+=a
+      }
+      sum=light[3]>=dark[3]?light:dark
+    }
+    return byte(sum[0]/sum[3])<<16|byte(sum[1]/sum[3])<<8|byte(sum[2]/sum[3])
+  }
+  const hex=rgb=>'#'+rgb.toString(16).padStart(6,'0')
   const lookOf=s=>({hue:s.hue||0,saturation:s.saturation||0,brightness:s.brightness||0,opacity:s.opacity==null?100:s.opacity,edge:s.edge||0,mirror:!!s.mirror})
   const builtin=load('assets/cursor.svg')
 
@@ -336,12 +393,15 @@
     if(!frame)frame=requestAnimationFrame(drawTrail)
   }
   // The click effect, as the helper draws it: a ring or filled pulse that grows and fades in 350 ms.
+  function clickColour(s){
+    return s.clickColour===2?hex(s.clickRgb):s.clickColour===1?tint(trailHue(s)):hex(s.mainColour==null?0xff80ab:s.mainColour)
+  }
   function ripple(e,state,layer){
     const k=1/devicePixelRatio,size=state.size
     const el=overlay('waveRipple'+(state.click===2?' pulse':''),layer)
     const r=size*.8*k
     const face=document.createElement('i')
-    face.style.cssText='width:'+2*r+'px;height:'+2*r+'px;left:-'+r+'px;top:-'+r+'px;--ripple:'+tint(trailHue(state))+
+    face.style.cssText='width:'+2*r+'px;height:'+2*r+'px;left:-'+r+'px;top:-'+r+'px;--ripple:'+clickColour(state)+
       ';border-width:'+Math.max(2,size/12)*k+'px'
     el.append(face)
     place(el,e.clientX,e.clientY)
@@ -439,6 +499,7 @@
   function report(){
     const data={size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,allPointers:!!draft.allPointers,keepText:!!draft.keepText}
     for(const el of bound)data[el.dataset.key]=draft[el.dataset.key]
+    data.clickRgb=draft.clickRgb
     send('change',data)
   }
   function progress(el,value){
@@ -478,6 +539,10 @@
       else el.value=String(value)
     }
     byId('cursorTrailHueRow').hidden=draft.trailColour!==1
+    byId('cursorClickColourRow').hidden=!draft.click
+    byId('cursorClickRgbRow').hidden=!draft.click||draft.clickColour!==2
+    byId('cursorClickRgb').value=hex(draft.clickRgb)
+    byId('cursorClickRgbValue').textContent=hex(draft.clickRgb).toUpperCase()
     byId('cursorTrailStyle').options[0].textContent=draft.tail?'Skin trail':'Automatic'
     const pointers=!draft.allPointers?'two':draft.keepText?'most':'all'
     byId('cursorPointers').value=pointers
@@ -492,6 +557,11 @@
     target.style.left=(pad+(look.mirror?1-draft.x:draft.x)*(1-2*pad))*100+'%'
     target.style.top=(pad+draft.y*(1-2*pad))*100+'%'
     draft.preview=render(bitmap,draft.size,null,look)
+    // "Match cursor" uses the cursor's colour after recolouring, without outline, fading or mirroring, sampled at 32 px like the app.
+    try{
+      const sample=renderCanvas(bitmap,32,null,Object.assign({},look,{opacity:100,mirror:false,edge:0}))
+      draft.mainColour=mainColour(sample.getContext('2d').getImageData(0,0,32,32).data)
+    }catch{draft.mainColour=null}
     ghost.src=draft.preview
     if(lastTry)showGhost(lastTry)
     startCycle()
@@ -653,6 +723,7 @@
   }
   typeValue(byId('cursorValue'),byId('cursorSize'),v=>{draft.size=v;drawEditor();report()})
   for(const el of bound)if(el.type==='range')typeValue(el.nextElementSibling,el,v=>set(el.dataset.key,v))
+  byId('cursorClickRgb').oninput=e=>set('clickRgb',parseInt(e.target.value.slice(1),16))
   byId('cursorPointers').onchange=e=>{
     draft.allPointers=e.target.value!=='two'
     draft.keepText=e.target.value==='most'

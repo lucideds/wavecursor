@@ -103,7 +103,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(shape.ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2\nkeep\n");
+                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2 16711680\nkeep\n");
                 helper.StandardInput.Flush();
                 Assert.Equal("active", helper.StandardOutput.ReadLine());
                 helper.StandardInput.Close();
@@ -116,7 +116,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(CursorShape.Default().ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0\n");
+                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0 -1\n");
                 helper.StandardInput.Flush();
                 Assert.True(helper.WaitForExit(5000));
                 Assert.Equal(0, helper.ExitCode);
@@ -124,7 +124,8 @@ namespace WaveCursor.Tests
             // Out-of-range options in the payload are rejected before anything is applied.
             using (Process helper = Start("--check"))
             {
-                string payload = CursorShape.Default().ToPayload().Serialize().Replace("\n145 100 100 2 0 0 0 0\n", "\n9999 100 100 2 0 0 0 0\n");
+                string payload = CursorShape.Default().ToPayload().Serialize().Replace("\n145 100 100 2 0 0 0 0 ", "\n9999 100 100 2 0 0 0 0 ");
+                Assert.Contains("\n9999 ", payload);
                 helper.StandardInput.Write(payload);
                 helper.StandardInput.Close();
                 Assert.True(helper.WaitForExit(5000));

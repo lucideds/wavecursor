@@ -46,9 +46,13 @@ namespace WaveCursor
         [DataMember(Name = "trailColour", Order = 22)] public int TrailColour;
         [DataMember(Name = "trailHue", Order = 23)] public int TrailHue;
         [DataMember(Name = "click", Order = 24)] public int Click;
+        /// <summary>0: the cursor's own main colour. 1: the trail's colour. 2: <see cref="ClickRgb"/>.</summary>
+        [DataMember(Name = "clickColour", Order = 25)] public int ClickColour;
+        [DataMember(Name = "clickRgb", Order = 26)] public int ClickRgb = DefaultClickRgb;
 
         public const int MinLevel = -100, MaxLevel = 100, MinOpacity = 30, MaxCycleSeconds = 20;
         public const int ColourMatch = 0, ColourCustom = 1, ColourRainbow = 2;
+        public const int ClickMatchCursor = 0, ClickMatchTrail = 1, ClickCustom = 2, DefaultClickRgb = 0xFF80AB;
 
         public static CursorShape Default() { return new CursorShape(); }
 
@@ -57,7 +61,7 @@ namespace WaveCursor
         {
             Name = "wave cursor"; Size = 30; X = BuiltinArt.ArrowX; Y = BuiltinArt.ArrowY; Corner = true;
             TrailLength = CursorTrail.DefaultLife; TrailWidth = CursorTrail.DefaultWidth; // missing in older files
-            Opacity = 100; TrailOpacity = 100; TrailFade = 2;
+            Opacity = 100; TrailOpacity = 100; TrailFade = 2; ClickRgb = DefaultClickRgb;
         }
 
         public CursorShape Clone() { return (CursorShape)MemberwiseClone(); }
@@ -76,7 +80,8 @@ namespace WaveCursor
         {
             return Trail == other.Trail && TrailLength == other.TrailLength && TrailWidth == other.TrailWidth &&
                    TrailOpacity == other.TrailOpacity && TrailFade == other.TrailFade && TrailStyle == other.TrailStyle &&
-                   TrailColour == other.TrailColour && TrailHue == other.TrailHue && Click == other.Click;
+                   TrailColour == other.TrailColour && TrailHue == other.TrailHue && Click == other.Click &&
+                   ClickColour == other.ClickColour && ClickRgb == other.ClickRgb;
         }
 
         public void CopyTrailFrom(CursorShape other)
@@ -84,6 +89,7 @@ namespace WaveCursor
             Trail = other.Trail; TrailLength = other.TrailLength; TrailWidth = other.TrailWidth;
             TrailOpacity = other.TrailOpacity; TrailFade = other.TrailFade; TrailStyle = other.TrailStyle;
             TrailColour = other.TrailColour; TrailHue = other.TrailHue; Click = other.Click;
+            ClickColour = other.ClickColour; ClickRgb = other.ClickRgb;
         }
 
         public Look Look()
@@ -92,20 +98,52 @@ namespace WaveCursor
         }
 
         /// <summary>The trail options as the helper takes them: the colour choice becomes a hue and a rainbow switch.</summary>
-        public TrailTune Tune()
+        public TrailTune Tune() { return Tune(true); }
+
+        /// <param name="sample">False leaves "match cursor" unresolved (-1), so checking a shape never draws it.</param>
+        TrailTune Tune(bool sample)
         {
             return new TrailTune
             {
                 Life = TrailLength, Width = TrailWidth, Opacity = TrailOpacity, Fade = TrailFade, Style = TrailStyle,
                 Hue = TrailColour == ColourCustom ? TrailHue : Hue, Rainbow = TrailColour == ColourRainbow, Click = Click,
+                ClickRgb = ClickColour == ClickCustom ? ClickRgb : ClickColour == ClickMatchTrail || !sample ? -1 : CursorColour(),
             };
+        }
+
+        static string colourKey;
+        static int colourValue;
+
+        /// <summary>
+        /// The cursor's main colour as 0xRRGGBB, recoloured by its look. An outline or shadow is decoration, so it is
+        /// left out, as are opacity and mirroring. Kept for the last cursor asked about.
+        /// </summary>
+        public int CursorColour()
+        {
+            string key = (Image ?? "") + "|" + Hue + "|" + Saturation + "|" + Brightness;
+            if (key == colourKey) return colourValue;
+            int rgb;
+            try
+            {
+                Look look = Look();
+                look.Opacity = 100;
+                look.Mirror = false;
+                look.Edge = WaveCursor.Look.EdgeNone;
+                using (CursorArt art = Art())
+                    rgb = CursorRenderer.MainColour(CursorRenderer.Render(art, 32, look)).ToArgb() & 0xFFFFFF;
+            }
+            catch { rgb = DefaultClickRgb; }
+            colourKey = key;
+            colourValue = rgb;
+            return rgb;
         }
 
         public bool IsValid()
         {
             return Size >= 16 && Size <= 128 && Unit(X) && Unit(Y) && Name != null && Name.Length <= 260 &&
-                   Tune().IsValid() && TrailHue >= CursorRenderer.MinHue && TrailHue <= CursorRenderer.MaxHue &&
+                   Tune(false).IsValid() && TrailHue >= CursorRenderer.MinHue && TrailHue <= CursorRenderer.MaxHue &&
                    TrailColour >= ColourMatch && TrailColour <= ColourRainbow &&
+                   ClickColour >= ClickMatchCursor && ClickColour <= ClickCustom && ClickRgb >= 0 && ClickRgb <= 0xFFFFFF &&
                    Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
                    Saturation >= MinLevel && Saturation <= MaxLevel && Brightness >= MinLevel && Brightness <= MaxLevel &&
                    Opacity >= MinOpacity && Opacity <= 100 && Edge >= WaveCursor.Look.EdgeNone && Edge <= WaveCursor.Look.EdgeShadow &&
