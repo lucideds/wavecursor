@@ -38,10 +38,11 @@ dialog{
   background-image:linear-gradient(var(--wash),var(--wash)),var(--paper,none)
 }
 .exit{position:absolute;top:21px;right:20px}
-/* App settings sits left of close; lit while its screen is open. */
+/* Title bar, right to left: close, app settings, saved cursors, customise; each lit while its screen is open. */
 #cursorGear{right:58px}
 #cursorSavedButton{right:96px}
-#cursorGear[aria-pressed=true],#cursorSavedButton[aria-pressed=true]{color:var(--pink);background:#ffffff0b}
+#cursorCustomise{right:134px}
+#cursorGear[aria-pressed=true],#cursorSavedButton[aria-pressed=true],#cursorCustomise[aria-pressed=true]{color:var(--pink);background:#ffffff0b}
 dialog[open]{animation:waveFade .17s ease-out}
 @keyframes waveFade{from{opacity:0}}
 
@@ -106,13 +107,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor #cursorState.error,#cursorEditor #cursorStartupHint.error{color:var(--pink)}
 
 /* Title row: Back appears in the Customise menu. */
-.cursorTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-right:120px}
+.cursorTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-right:158px}
 #cursorBack{margin-left:-9px}
 /* The way into the Customise menu, on the main screen. */
-#cursorEditor .cursorMore{margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
-.cursorMore span{color:var(--muted);font-size:12px;font-weight:520;line-height:1.4}
-#cursorCustomise{flex:none;color:var(--pink);padding:0 4px 0 12px;gap:2px}
-#cursorCustomise svg{width:16px}
 /* Customise menu: tabs, then compact rows. */
 .cursorTabs{display:flex;gap:4px;padding:3px;border-radius:8px;background:var(--base);border:1px solid #ffffff15;margin:0 0 6px}
 .cursorTabs button{flex:1;height:30px;font-size:13px}

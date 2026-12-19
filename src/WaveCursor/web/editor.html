@@ -9,6 +9,7 @@
 </head>
 <body>
 <dialog id="cursorEditor" open>
+  <button class="exit" id="cursorCustomise" data-icon="palette" title="Customise" aria-pressed="false"></button>
   <button class="exit" id="cursorSavedButton" data-icon="save" title="Saved cursors" aria-pressed="false"></button>
   <button class="exit" id="cursorGear" data-icon="gear" title="App settings" aria-pressed="false"></button>
   <button class="exit" id="cursorClose" data-icon="close" title="Close"></button>
@@ -43,10 +44,6 @@
     </label>
     <label class="cursorRow">Size<input type="range" id="cursorSize" min="16" max="128" step="1"><output id="cursorValue" for="cursorSize"></output></label>
     <label class="cursorRow">Cursor trail<input type="checkbox" id="cursorTrail" data-key="trail"></label>
-    <div class="cursorRow cursorMore">
-      <span>Colours, trail, click effects, saved cursors and more</span>
-      <button id="cursorCustomise">Customise<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>
   </div>
 
   <div id="cursorCustom" class="cursorPanel" hidden>

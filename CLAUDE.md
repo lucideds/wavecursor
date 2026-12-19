@@ -32,7 +32,7 @@ dotnet test wavecursor.sln -c Release --no-build --filter "FullyQualifiedName~Up
 
 **The settings page is duplicated logic.** `web/editor.html|css|js` is osu!wave's cursor editor, embedded as resources and served to WebView2 by `WebSettingsForm` at `https://wavecursor.example/` (not `.local`: mDNS stalls loads). The page only draws and reports; `WebSettingsForm.Received`/`Change` validate every value from it. The preview reimplements the app's pixel maths in JS so it matches Windows: look pipeline (`render`/`adjustPixel`/`edgeUnder` vs `CursorRenderer.Render`/`Adjust`/`Edge`), hotspot with padding and mirroring (`hotX`/`hotY` vs `Look.HotX`/`HotY`), main colour (`mainColour` vs `MainColour`), visual centre (`visualCentre` vs `VisualCentre`) and the trail curves (`drawTrail` vs `CursorTrail`). Change one side, change the other, and keep rounding as `Math.Floor(x + .5)` in C# to match JS `Math.round`. `ClassicSettingsForm` is a plain WinForms fallback for PCs without WebView2 and only exposes the basics.
 
-**Page screens** (`show()` in editor.js): main, Customise (Look / Trail / Effects tabs), and Saved cursors and App settings, which open from title-bar buttons over either and return to it.
+**Page screens** (`show()` in editor.js): main and Customise (Look / Trail / Effects tabs), which the title-bar palette button toggles, plus Saved cursors and App settings, which open from their title-bar buttons over either and return to it.
 
 **Updates** (`Updater.cs`, opt-in, off by default): stable reads `releases/latest`, nightly reads the `nightly` pre-release (version from its `wavecursor-x.y.z.N.zip` name). Downloads must come from this repo's release URLs and match the published `.sha256`. Nightly versions (1.2.0.N) sort between releases.
 
