@@ -1,7 +1,7 @@
 // Ported from osu!wave scripts/cursor-session.cs, Copyright (c) 2026 tohrumeow, MIT License.
 //
 // Temporary arrow and link pointers. EOF, including a crash of the UI process, ends the session.
-// Never change the registry or install input hooks. The click effect only polls whether a button is down.
+// Never change the registry or install input hooks. The click effect and shrinking only poll whether a button is down.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -38,9 +38,16 @@ namespace WaveCursor
 
         sealed class Pointer : IDisposable
         {
-            readonly int id;
+            readonly int id, cycle;
+            readonly byte[] data;
+            readonly string animated;
             IntPtr replacement, saved;
             bool applied;
+            // While a button is held the pointer can be swapped for a shrunk copy, then back.
+            byte[] shrunk;
+            string shrunkFile;
+            int shrunkPercent;
+            public bool Pressed { get; private set; }
             public readonly int Size;
             public IntPtr Shared { get { return LoadCursorW(IntPtr.Zero, (IntPtr)id); } }
             /// <summary>Reads one base64 RT_CURSOR line and checks its exact shape.</summary>
@@ -57,14 +64,51 @@ namespace WaveCursor
                 return data;
             }
             /// <summary>Each role needs its own handle: SetSystemCursor consumes it.</summary>
-            public Pointer(int id, byte[] data, string animated)
+            public Pointer(int id, byte[] data, string animated, int cycle)
             {
                 this.id = id;
-                int n = Size = BitConverter.ToInt32(data, 8);
-                // An animated cursor can only be loaded from a file (LR_LOADFROMFILE); its frames are the same size.
-                replacement = animated != null ? LoadImageW(IntPtr.Zero, animated, 2, 0, 0, 0x10) :
-                    CreateIconFromResourceEx(data, (uint)data.Length, false, 0x30000, n, n, 0);
+                this.data = data;
+                this.animated = animated;
+                this.cycle = cycle;
+                Size = BitConverter.ToInt32(data, 8);
+                replacement = Load(data, animated);
                 if (replacement == IntPtr.Zero) throw new InvalidOperationException();
+            }
+            // An animated cursor can only be loaded from a file (LR_LOADFROMFILE); its frames are the same size.
+            static IntPtr Load(byte[] blob, string file)
+            {
+                int n = BitConverter.ToInt32(blob, 8);
+                return file != null ? LoadImageW(IntPtr.Zero, file, 2, 0, 0, 0x10) :
+                    CreateIconFromResourceEx(blob, (uint)blob.Length, false, 0x30000, n, n, 0);
+            }
+            /// <summary>Builds the shrunk copy (and its animated file) without showing it; check mode uses this.</summary>
+            public void PrepareShrunk(int percent)
+            {
+                if (shrunk != null && shrunkPercent == percent) return;
+                shrunk = CursorResource.Shrunk(data, percent);
+                shrunkPercent = percent;
+                DeleteQuietly(shrunkFile);
+                shrunkFile = cycle != 0 ? AnimatedFile(shrunk, cycle) : null;
+            }
+            /// <summary>Shows the shrunk copy in this role. False if Windows refused it.</summary>
+            public bool Press(int percent)
+            {
+                if (!applied || Pressed) return true;
+                PrepareShrunk(percent);
+                return Pressed = Swap(Load(shrunk, shrunkFile));
+            }
+            public bool Release()
+            {
+                if (!applied || !Pressed) return true;
+                Pressed = false;
+                return Swap(Load(data, animated));
+            }
+            bool Swap(IntPtr handle)
+            {
+                if (handle == IntPtr.Zero) return false;
+                if (SetSystemCursor(handle, id)) return true;
+                DestroyCursor(handle);
+                return false;
             }
             public void Save()
             {
@@ -88,6 +132,8 @@ namespace WaveCursor
             }
             public void Dispose()
             {
+                DeleteQuietly(shrunkFile);
+                shrunkFile = null;
                 if (replacement != IntPtr.Zero) DestroyCursor(replacement);
                 if (applied)
                 {
@@ -100,7 +146,7 @@ namespace WaveCursor
 
         static readonly AutoResetEvent changed = new AutoResetEvent(false);
         static volatile bool keep, stop, enabled;
-        // Trail and click-effect options, changed live by "tune <line>" (see TrailTune).
+        // Trail, click-effect and press options, changed live by "tune <line>" (see TrailTune).
         static volatile TrailTune tune = new TrailTune();
         static void ReadCommands()
         {
@@ -195,12 +241,12 @@ namespace WaveCursor
                     arrowAni = AnimatedFile(arrowData, cycle);
                     handAni = AnimatedFile(handData, cycle);
                 }
-                Pointer arrow = new Pointer(Arrow, arrowData, arrowAni);
+                Pointer arrow = new Pointer(Arrow, arrowData, arrowAni, cycle);
                 pointers.Add(arrow);
-                pointers.Add(new Pointer(Hand, handData, handAni));
+                pointers.Add(new Pointer(Hand, handData, handAni, cycle));
                 if (roles != CursorPayload.RolesTwo)
                     foreach (int id in OtherRoles)
-                        if (roles == CursorPayload.RolesAll || id != IBeam) pointers.Add(new Pointer(id, arrowData, arrowAni));
+                        if (roles == CursorPayload.RolesAll || id != IBeam) pointers.Add(new Pointer(id, arrowData, arrowAni, cycle));
                 // Save every original before changing any. The arrow and hand must exist; other roles may not.
                 for (int i = pointers.Count - 1; i >= 0; i--)
                 {
@@ -209,10 +255,8 @@ namespace WaveCursor
                 }
                 if (!check)
                     foreach (Pointer p in pointers) p.Apply();
-                // Every handle is loaded: the files are no longer needed.
-                DeleteQuietly(arrowAni); arrowAni = null;
-                DeleteQuietly(handAni); handAni = null;
-                Run(check, owner, arrow.Size, texture, pointers.Select(p => p.Shared).ToArray());
+                // An animated cursor's files stay until the end: letting go of a button loads them again.
+                Run(check, owner, arrow.Size, texture, pointers);
             }
             finally
             {
@@ -233,14 +277,20 @@ namespace WaveCursor
             if (path != null) try { System.IO.File.Delete(path); } catch { }
         }
 
-        static void Run(bool check, uint owner, int size, byte[] texture, IntPtr[] ours)
+        static void Run(bool check, uint owner, int size, byte[] texture, List<Pointer> pointers)
         {
             Stopwatch clock = Stopwatch.StartNew();
+            // The live shared handles of the pointers this session replaced; the trail shows only over these.
+            IntPtr[] ours = pointers.Select(p => p.Shared).ToArray();
             using (CursorTrail trail = new CursorTrail(owner, ours, size, texture))
             {
                 TrailTune tuned = tune;
                 trail.Tune(tuned);
-                if (check) trail.Verify();
+                if (check)
+                {
+                    trail.Verify();
+                    foreach (Pointer p in pointers) p.PrepareShrunk(TrailTune.MinShrink);
+                }
                 Console.WriteLine("trial");
                 Thread reader = new Thread(ReadCommands);
                 reader.IsBackground = true;
@@ -262,9 +312,45 @@ namespace WaveCursor
                         delay = remaining == Timeout.Infinite ? frame : Math.Min(remaining, frame);
                     }
                     else trail.Suspend();
+                    if (!check && tuned.Shrink != TrailTune.ShrinkOff)
+                    {
+                        Shrink(pointers, ours, tuned);
+                        delay = remaining == Timeout.Infinite ? 16 : Math.Min(remaining, 16);
+                    }
+                    else ReleaseAll(pointers, ours);
                     changed.WaitOne(delay);
                 }
+                ReleaseAll(pointers, ours);
             }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CursorInfo { public int size, flags; public IntPtr cursor; public System.Drawing.Point position; }
+        [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
+
+        /// <summary>
+        /// While a button is held, the pointer on screen (if it is one of ours) becomes its shrunk copy. A pointer that
+        /// changes during the press (arrow to link) shrinks too; letting go puts every one back.
+        /// </summary>
+        static void Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned)
+        {
+            if (!CursorTrail.ButtonDown(tuned.Buttons)) { ReleaseAll(pointers, ours); return; }
+            var info = new CursorInfo { size = Marshal.SizeOf(typeof(CursorInfo)) };
+            if (!GetCursorInfo(ref info) || info.flags != 1) return;
+            int i = Array.IndexOf(ours, info.cursor);
+            if (i < 0 || pointers[i].Pressed) return;
+            pointers[i].Press(tuned.Shrink);
+            ours[i] = pointers[i].Shared; // in case Windows hands out a new shared handle
+        }
+
+        static void ReleaseAll(List<Pointer> pointers, IntPtr[] ours)
+        {
+            for (int i = 0; i < pointers.Count; i++)
+                if (pointers[i].Pressed)
+                {
+                    pointers[i].Release();
+                    ours[i] = pointers[i].Shared;
+                }
         }
 
         /// <summary>Exit codes: 0 clean, 2 another session owns the pointers, 6 any failure.</summary>

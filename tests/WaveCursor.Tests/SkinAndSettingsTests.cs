@@ -171,6 +171,11 @@ namespace WaveCursor.Tests
             AppSettings tuned = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":400,\"trailWidth\":200}}"));
             Assert.Equal(400, tuned.Applied.TrailLength);
             Assert.Equal(200, tuned.Applied.TrailWidth);
+            Assert.Equal(TrailTune.DefaultClickSize, tuned.Applied.ClickSize);   // missing from older files
+            Assert.Equal(TrailTune.DefaultClickLength, tuned.Applied.ClickLength);
+            Assert.Equal(TrailTune.DefaultClickOpacity, tuned.Applied.ClickOpacity);
+            Assert.Equal(TrailTune.DefaultShrink, tuned.Applied.ShrinkSize);
+            Assert.False(tuned.Applied.Shrink);
             Assert.Equal(0, old.Applied.Hue);
             Assert.Equal(100, old.Applied.Opacity);      // missing look and trail options get their defaults
             Assert.Equal(100, old.Applied.TrailOpacity);
@@ -253,7 +258,8 @@ namespace WaveCursor.Tests
             }
             CursorShape e = a.Clone();
             e.TrailOpacity = 50; e.TrailFade = 1; e.TrailStyle = 2; e.TrailColour = 2; e.TrailHue = 10; e.Click = 1;
-            Assert.True(a.SameShape(e));  // trail and click options are live
+            e.ClickSize = 150; e.ClickLength = 500; e.ClickOpacity = 50; e.Buttons = 1; e.Shrink = true; e.ShrinkSize = 60;
+            Assert.True(a.SameShape(e));  // trail, click and press options are live
             Assert.False(a.SameTrail(e));
             a.CopyTrailFrom(e);
             Assert.True(a.SameTrail(e));

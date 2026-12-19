@@ -421,20 +421,60 @@
     if(path.length>128)path.splice(0,path.length-128)
     if(!frame)frame=requestAnimationFrame(drawTrail)
   }
-  // The click effect, as the helper draws it: a ring or filled pulse that grows and fades in 350 ms.
+  // The click effect, as the helper draws it (PaintRipples in CursorTrail): a ring, pulse, burst or double ring
+  // that grows and fades over the effect's length. t runs 0..1; s is the cursor size times the effect size.
   function clickColour(s){
     return s.clickColour===2?hex(s.clickRgb):s.clickColour===1?tint(trailHue(s)):hex(s.mainColour==null?0xff80ab:s.mainColour)
   }
+  const ease=t=>1-(1-t)*(1-t)
+  function clickFrame(ctx,kind,t,s,stroke,strength){
+    const ring=(r,a)=>{if(a<=0)return;ctx.globalAlpha=Math.min(1,a);ctx.lineWidth=stroke;ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.stroke()}
+    if(kind===2){
+      ctx.globalAlpha=Math.max(0,(1-t)*.45*strength)
+      ctx.beginPath();ctx.arc(0,0,s*(.2+.6*ease(t)),0,2*Math.PI);ctx.fill()
+    }else if(kind===3){
+      const e=ease(t),inner=s*(.1+.6*e),outer=s*(.4+.3*e)
+      ctx.globalAlpha=Math.max(0,(1-t)*.9*strength)
+      ctx.lineWidth=stroke*(1-.5*t)
+      ctx.lineCap='round'
+      ctx.beginPath()
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,ux=Math.cos(a),uy=Math.sin(a)
+        ctx.moveTo(ux*inner,uy*inner);ctx.lineTo(ux*outer,uy*outer)
+      }
+      ctx.stroke()
+    }else{
+      ring(s*(.2+.6*ease(t)),(1-t)*.9*strength)
+      if(kind===4&&t>.25){const u=(t-.25)/.75;ring(s*.65*(.2+.6*ease(u)),(1-u)*.9*strength)}
+    }
+    ctx.globalAlpha=1
+  }
+  // Which buttons count as a press, as the helper reads them (CursorTrail.ButtonDown). Browser buttons are already logical.
+  const counts=(s,button)=>button===0||(s.buttons!==1&&button===2)||(s.buttons===2&&button===1)
   function ripple(e,state,layer){
-    const k=1/devicePixelRatio,size=state.size
-    const el=overlay('waveRipple'+(state.click===2?' pulse':''),layer)
-    const r=size*.8*k
-    const face=document.createElement('i')
-    face.style.cssText='width:'+2*r+'px;height:'+2*r+'px;left:-'+r+'px;top:-'+r+'px;--ripple:'+clickColour(state)+
-      ';border-width:'+Math.max(2,size/12)*k+'px'
-    el.append(face)
+    const k=1/devicePixelRatio,dpr=devicePixelRatio
+    const s=state.size*(state.clickSize||100)/100,stroke=Math.max(2,s/12)
+    const reach=Math.ceil((s*.8+stroke)*k)+1
+    const el=overlay('waveRipple',layer)
+    const c=document.createElement('canvas')
+    c.width=c.height=Math.ceil(2*reach*dpr)
+    c.style.cssText='width:'+2*reach+'px;height:'+2*reach+'px;left:-'+reach+'px;top:-'+reach+'px'
+    el.append(c)
     place(el,e.clientX,e.clientY)
-    face.addEventListener('animationend',()=>el.remove())
+    const ctx=c.getContext('2d'),colour=clickColour(state),life=state.clickLength||350,start=performance.now()
+    const strength=(state.clickOpacity||100)/100
+    ctx.strokeStyle=ctx.fillStyle=colour
+    const step=now=>{
+      const t=Math.max(0,(now-start)/life)
+      if(t>=1||!el.isConnected)return el.remove()
+      ctx.setTransform(1,0,0,1,0,0)
+      ctx.clearRect(0,0,c.width,c.height)
+      // Physical pixels, like the real cursor: drawn at the device scale, centred on the click.
+      ctx.setTransform(1,0,0,1,c.width/2,c.height/2)
+      clickFrame(ctx,state.click,t,s,stroke,strength)
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
   function expand(e,state,layer){
     clearPress()
@@ -446,6 +486,8 @@
     pressState=state
     const face=document.createElement('i')
     face.style.cssText='width:'+size*k+'px;height:'+size*k+'px;left:-'+x+'px;top:-'+y+'px;transform-origin:'+x+'px '+y+'px'
+    // Shrink while pressed shows what Windows will do; otherwise the preview's own press feedback.
+    if(state.shrink){press.classList.add('shrink');face.style.setProperty('--press',state.shrinkSize/100)}
     if(img)face.style.backgroundImage='url("'+(ghost.src||img)+'")'
     else{
       press.classList.add('pulse')
@@ -469,7 +511,7 @@
       return
     }
     const layer=editor
-    if(e.type==='pointerdown'){
+    if(e.type==='pointerdown'&&(!state.shrink&&!state.click||counts(state,e.button))){
       expand(e,state,layer)
       if(state.click)ripple(e,state,layer)
     }
@@ -521,6 +563,10 @@
     trailLength:{text:v=>v+' ms',reset:145},
     trailWidth:{text:v=>v+'%',reset:100},
     trailOpacity:{text:v=>v+'%',reset:100},
+    clickSize:{text:v=>v+'%',reset:100},
+    clickLength:{text:v=>v+' ms',reset:350},
+    clickOpacity:{text:v=>v+'%',reset:100},
+    shrinkSize:{text:v=>v+'%',reset:80},
   }
   const lookKeys=new Set(['hue','saturation','brightness','opacity','cycle','edge','mirror'])
   const bound=[...document.querySelectorAll('[data-key]')]
@@ -568,7 +614,9 @@
       else el.value=String(value)
     }
     byId('cursorTrailHueRow').hidden=draft.trailColour!==1
-    byId('cursorClickColourRow').hidden=!draft.click
+    for(const row of ['cursorClickColourRow','cursorClickSizeRow','cursorClickLengthRow','cursorClickOpacityRow'])byId(row).hidden=!draft.click
+    byId('cursorShrinkSizeRow').hidden=!draft.shrink
+    byId('cursorButtonsRow').hidden=!draft.click&&!draft.shrink
     byId('cursorClickRgbRow').hidden=!draft.click||draft.clickColour!==2
     byId('cursorClickRgb').value=hex(draft.clickRgb)
     byId('cursorClickRgbValue').textContent=hex(draft.clickRgb).toUpperCase()

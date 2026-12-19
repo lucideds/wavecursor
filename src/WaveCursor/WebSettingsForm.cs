@@ -274,6 +274,8 @@ namespace WaveCursor
             object keepText, mirror;
             if (m.TryGetValue("keepText", out keepText) && keepText is bool) Draft.KeepText = (bool)keepText;
             if (m.TryGetValue("mirror", out mirror) && mirror is bool) Draft.Mirror = (bool)mirror;
+            object shrink;
+            if (m.TryGetValue("shrink", out shrink) && shrink is bool) Draft.Shrink = (bool)shrink;
             // Each value is taken only when it is in range; anything else keeps the current one.
             Draft.TrailLength = InRange(m, "trailLength", Draft.TrailLength, CursorTrail.MinLife, CursorTrail.MaxLife);
             Draft.TrailWidth = InRange(m, "trailWidth", Draft.TrailWidth, CursorTrail.MinWidth, CursorTrail.MaxWidth);
@@ -282,7 +284,12 @@ namespace WaveCursor
             Draft.TrailStyle = InRange(m, "trailStyle", Draft.TrailStyle, TrailTune.StyleAuto, TrailTune.StyleRibbon);
             Draft.TrailColour = InRange(m, "trailColour", Draft.TrailColour, CursorShape.ColourMatch, CursorShape.ColourRainbow);
             Draft.TrailHue = InRange(m, "trailHue", Draft.TrailHue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
-            Draft.Click = InRange(m, "click", Draft.Click, TrailTune.ClickOff, TrailTune.ClickPulse);
+            Draft.Click = InRange(m, "click", Draft.Click, TrailTune.ClickOff, TrailTune.ClickDouble);
+            Draft.ClickSize = InRange(m, "clickSize", Draft.ClickSize, TrailTune.MinClickSize, TrailTune.MaxClickSize);
+            Draft.ClickLength = InRange(m, "clickLength", Draft.ClickLength, TrailTune.MinClickLength, TrailTune.MaxClickLength);
+            Draft.ClickOpacity = InRange(m, "clickOpacity", Draft.ClickOpacity, TrailTune.MinClickOpacity, TrailTune.MaxClickOpacity);
+            Draft.Buttons = InRange(m, "buttons", Draft.Buttons, TrailTune.ButtonsBoth, TrailTune.ButtonsAll);
+            Draft.ShrinkSize = InRange(m, "shrinkSize", Draft.ShrinkSize, TrailTune.MinShrink, TrailTune.MaxShrink);
             Draft.ClickColour = InRange(m, "clickColour", Draft.ClickColour, CursorShape.ClickMatchCursor, CursorShape.ClickCustom);
             Draft.ClickRgb = InRange(m, "clickRgb", Draft.ClickRgb, 0, 0xFFFFFF);
             Draft.Hue = InRange(m, "hue", Draft.Hue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
@@ -322,6 +329,8 @@ namespace WaveCursor
                         { "trailOpacity", Draft.TrailOpacity }, { "trailFade", Draft.TrailFade }, { "trailStyle", Draft.TrailStyle },
                         { "trailColour", Draft.TrailColour }, { "trailHue", Draft.TrailHue }, { "click", Draft.Click },
                         { "clickColour", Draft.ClickColour }, { "clickRgb", Draft.ClickRgb },
+                        { "clickSize", Draft.ClickSize }, { "clickLength", Draft.ClickLength }, { "clickOpacity", Draft.ClickOpacity },
+                        { "buttons", Draft.Buttons }, { "shrink", Draft.Shrink }, { "shrinkSize", Draft.ShrinkSize },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
                         { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
                     } },

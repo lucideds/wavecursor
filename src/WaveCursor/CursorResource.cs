@@ -1,6 +1,10 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace WaveCursor
@@ -42,6 +46,48 @@ namespace WaveCursor
         }
 
         public static byte[] Build(Pixels pixels, int x, int y) { return Build(pixels.Bgra, pixels.Size, x, y); }
+
+        /// <summary>
+        /// The same RT_CURSOR blob with its image scaled to <paramref name="percent"/> % around the hotspot, on a canvas
+        /// of the same size, so the click point stays put. A blob that would come out empty is returned unchanged.
+        /// </summary>
+        public static byte[] Shrunk(byte[] blob, int percent)
+        {
+            int n = BitConverter.ToInt32(blob, 8), x = BitConverter.ToUInt16(blob, 0), y = BitConverter.ToUInt16(blob, 2);
+            var bgra = new byte[4 * n * n];
+            for (int i = 0; i < n; i++) Buffer.BlockCopy(blob, 44 + 4 * n * i, bgra, 4 * n * (n - i - 1), 4 * n);
+            using (var source = new Bitmap(n, n, PixelFormat.Format32bppArgb))
+            using (var target = new Bitmap(n, n, PixelFormat.Format32bppArgb))
+            {
+                Copy(source, bgra, true);
+                using (Graphics g = Graphics.FromImage(target))
+                using (var options = new ImageAttributes())
+                {
+                    options.SetWrapMode(WrapMode.TileFlipXY); // no dark fringe from outside the image
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    float s = percent / 100f, cx = x + .5f, cy = y + .5f;
+                    g.TranslateTransform(cx, cy);
+                    g.ScaleTransform(s, s);
+                    g.TranslateTransform(-cx, -cy);
+                    g.DrawImage(source, new Rectangle(0, 0, n, n), 0, 0, n, n, GraphicsUnit.Pixel, options);
+                }
+                Copy(target, bgra, false);
+            }
+            try { return Build(bgra, n, x, y); }
+            catch (InvalidDataException) { return blob; }
+        }
+
+        static void Copy(Bitmap bitmap, byte[] bgra, bool into)
+        {
+            BitmapData bits = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), into ? ImageLockMode.WriteOnly : ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                if (into) Marshal.Copy(bgra, 0, bits.Scan0, bgra.Length);
+                else Marshal.Copy(bits.Scan0, bgra, 0, bgra.Length);
+            }
+            finally { bitmap.UnlockBits(bits); }
+        }
 
         /// <summary>JS Math.round semantics, so hotspots match osu!wave exactly.</summary>
         public static int Hotspot(int size, double fraction) { return (int)Math.Floor((size - 1) * fraction + 0.5); }

@@ -110,8 +110,13 @@
           <option value="0">Off</option>
           <option value="1">Ring</option>
           <option value="2">Pulse</option>
+          <option value="3">Burst</option>
+          <option value="4">Double ring</option>
         </select>
       </label>
+      <label class="cursorRow" id="cursorClickSizeRow">Effect size<input type="range" id="cursorClickSize" data-key="clickSize" min="50" max="250" step="10"><output></output></label>
+      <label class="cursorRow" id="cursorClickLengthRow">Effect length<input type="range" id="cursorClickLength" data-key="clickLength" min="150" max="1000" step="50"><output></output></label>
+      <label class="cursorRow" id="cursorClickOpacityRow">Effect opacity<input type="range" id="cursorClickOpacity" data-key="clickOpacity" min="10" max="100" step="5"><output></output></label>
       <label class="cursorRow" id="cursorClickColourRow">Click colour
         <select id="cursorClickColour" data-key="clickColour">
           <option value="0">Match cursor</option>
@@ -121,6 +126,15 @@
       </label>
       <label class="cursorRow" id="cursorClickRgbRow">Custom colour
         <span class="cursorSwatch"><input type="color" id="cursorClickRgb"><output id="cursorClickRgbValue" for="cursorClickRgb"></output></span>
+      </label>
+      <label class="cursorRow">Shrink while pressed<input type="checkbox" id="cursorShrink" data-key="shrink"></label>
+      <label class="cursorRow" id="cursorShrinkSizeRow">Pressed size<input type="range" id="cursorShrinkSize" data-key="shrinkSize" min="50" max="95" step="5"><output></output></label>
+      <label class="cursorRow" id="cursorButtonsRow">Buttons
+        <select id="cursorButtons" data-key="buttons">
+          <option value="0">Left and right</option>
+          <option value="1">Primary only</option>
+          <option value="2">Left, right and middle</option>
+        </select>
       </label>
       <p>Effects show at once, without a new trial. They pause in battery saver.</p>
     </section>

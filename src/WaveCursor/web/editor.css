@@ -56,6 +56,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 .wavePress{z-index:201}
 .wavePress i{display:block;position:absolute;background:center/contain no-repeat;scale:1.22;transition:scale .09s ease-out}
 .wavePress.released i{scale:1;transition:scale .14s ease-out}
+.wavePress.shrink i,.wavePress.shrink.released i{transition:none}
+.wavePress.shrink i{scale:var(--press)}
+.wavePress.shrink.released i{scale:1}
 @starting-style{.wavePress i{scale:1}}
 .wavePress.pulse i{border-radius:50%;border:2px solid var(--pink);animation:cursorPulse .24s ease-out both}
 @keyframes cursorPulse{from{scale:.45;opacity:.9}to{scale:1.6;opacity:0}}
@@ -130,13 +133,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorSaved{flex:1;min-width:0;text-overflow:ellipsis}
 .cursorPanel .cursorRow > button:not(.pink){flex:none;padding:0 10px}
 #cursorEditor #cursorSavedHint.error,#cursorEditor #cursorHotkeyHint.error{color:var(--pink)}
-/* Click effect preview: grows and fades like the helper's (350 ms). */
+/* Click effect preview: a canvas drawn like the helper's (ripple() in editor.js). */
 .waveRipple{position:fixed;inset:0 auto auto 0;z-index:202;pointer-events:none;width:0;height:0}
-.waveRipple i{display:block;position:absolute;border-radius:50%;border:2px solid var(--ripple);animation:cursorRipple .35s ease-out both}
-.waveRipple.pulse i{border:none;background:var(--ripple)}
-@keyframes cursorRipple{from{scale:.25;opacity:.9}to{scale:1;opacity:0}}
-.waveRipple.pulse i{animation-name:cursorRipplePulse}
-@keyframes cursorRipplePulse{from{scale:.25;opacity:.45}to{scale:1;opacity:0}}
+.waveRipple canvas{position:absolute}
 /* Slider values: click to type one (typeValue in editor.js). */
 #cursorEditor label output{cursor:text;border-radius:4px}
 #cursorEditor label output:hover{text-decoration:underline dotted;text-underline-offset:3px}

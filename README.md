@@ -11,7 +11,7 @@ It's the system-cursor feature of osu!wave, split out on its own with no music p
 - **Customise** menu in the settings window:
   - **Look:** hue, saturation, brightness, opacity, a dark or light outline or a drop shadow, mirroring for left-handed use, and a colour cycle (an animated cursor that goes round the colour wheel every 1–20 s). The skin's own image is kept, so every setting can go back to normal; double-click a slider to reset it.
   - **Trail:** style, colour (match the cursor, pick a hue, or rainbow), length, width, opacity and fade. These change live, without a new trial.
-  - **Effects:** a **click effect**, a ring or pulse where you click, in the cursor's own colour, the trail's, or one you pick. Also live.
+  - **Effects:** a **click effect** where you click (ring, pulse, burst or double ring) with its own size, length and opacity, in the cursor's own colour, the trail's, or one you pick; and **shrink while pressed**, which makes the pointer smaller around its click point while a button is held. You choose which buttons count (left and right, the primary one only, or all three). Also live.
 - **Saved cursors** (the floppy disk next to the gear): save the current cursor under a name, load or delete one. Up to 24, also in the tray menu.
 - **App settings** (the gear next to close): which **pointers** to replace, **Launch at startup**, **Apply cursor at startup**, and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
 - **Trial first:** a new cursor goes back to your old one after 15 seconds unless you click **Keep**. A broken or invisible cursor can't lock you out.
@@ -71,7 +71,7 @@ The app never changes your saved pointer scheme, so any of these restores it exa
 
 ## How it works
 
-`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. It never writes the registry and never installs input hooks. With a click effect on, it checks whether a mouse button is down (`GetAsyncKeyState`) about 60 times a second while your cursor is showing; nothing is recorded. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
+`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. It never writes the registry and never installs input hooks. With a click effect or shrinking on, it checks whether a mouse button is down (`GetAsyncKeyState`) about 60 times a second; nothing is recorded. Shrinking swaps the pointer on screen for a smaller copy with `SetSystemCursor` while the button is held, and back when you let go. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
 
 | Command | Does |
 |---|---|

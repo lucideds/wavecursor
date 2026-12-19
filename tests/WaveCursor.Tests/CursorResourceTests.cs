@@ -105,8 +105,9 @@ namespace WaveCursor.Tests
             Assert.Equal(lines[1], lines[2]);
             Assert.Equal("dot", lines[3]);
             Assert.Equal("plain", lines[4]);
-            // length (ms), width, opacity (%), fade, style, hue, rainbow, click effect, click colour (-1: the trail's)
-            Assert.Equal("145 100 100 2 0 0 0 0 -1", lines[5]);
+            // length (ms), width, opacity (%), fade, style, hue, rainbow, click effect, click colour (-1: the trail's),
+            // click size (%), click length (ms), click opacity (%), buttons, pressed size (0: off)
+            Assert.Equal("145 100 100 2 0 0 0 0 -1 100 350 100 0 0", lines[5]);
             Assert.Equal("two", lines[6]);     // arrow and link only
             Assert.Equal("0", lines[7]);       // a still cursor
             Assert.Equal("", lines[8]);
@@ -135,7 +136,7 @@ namespace WaveCursor.Tests
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Width = 24 } }.Serialize(1));
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Width = 301 } }.Serialize(1));
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Opacity = 5 } }.Serialize(1));
-            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Click = 3 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Click = 5 } }.Serialize(1));
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Roles = "some" }.Serialize(1));
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Cycle = 500 }.Serialize(1));
         }
@@ -175,12 +176,19 @@ namespace WaveCursor.Tests
             shape.Hue = 40;
             shape.ClickColour = CursorShape.ClickCustom;
             shape.ClickRgb = 0x123456;
-            Assert.Equal("300 250 150 3 2 40 0 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]); // trail matches the cursor's hue
+            Assert.Equal("300 250 150 3 2 40 0 1 1193046 100 350 100 0 0", shape.ToPayload().Serialize(1).Split('\n')[5]); // trail matches the cursor's hue
             shape.TrailColour = CursorShape.ColourCustom;
             shape.TrailHue = -90;
-            Assert.Equal("300 250 150 3 2 -90 0 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            Assert.Equal("300 250 150 3 2 -90 0 1 1193046 100 350 100 0 0", shape.ToPayload().Serialize(1).Split('\n')[5]);
             shape.TrailColour = CursorShape.ColourRainbow;
-            Assert.Equal("300 250 150 3 2 40 1 1 1193046", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            Assert.Equal("300 250 150 3 2 40 1 1 1193046 100 350 100 0 0", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            shape.Click = TrailTune.ClickBurst; shape.ClickSize = 200; shape.ClickLength = 600; shape.ClickOpacity = 40;
+            shape.Buttons = TrailTune.ButtonsPrimary; shape.ShrinkSize = 70;
+            Assert.Equal("300 250 150 3 2 40 1 3 1193046 200 600 40 1 0", shape.ToPayload().Serialize(1).Split('\n')[5]); // shrinking is off
+            shape.Shrink = true;
+            Assert.Equal("300 250 150 3 2 40 1 3 1193046 200 600 40 1 70", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            shape.ShrinkSize = 96;
+            Assert.False(shape.IsValid());
         }
 
         [Fact]
@@ -251,16 +259,42 @@ namespace WaveCursor.Tests
         [Fact]
         public void TuneLineRoundTripsAndRejectsJunk()
         {
-            var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 2, ClickRgb = 0xABCDEF };
+            var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 4, ClickRgb = 0xABCDEF,
+                ClickSize = 250, ClickLength = 150, ClickOpacity = 10, Buttons = 2, Shrink = 50 };
             TrailTune back = TrailTune.Parse(tune.ToString());
             Assert.Equal(tune.ToString(), back.ToString());
             Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 0"));          // the old eight-number line
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 2 0 -1"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 181 0 0 -1"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 16777216"));
-            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -2"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 0 -1"));       // the old nine-number line
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 2 0 -1 100 350 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 181 0 0 -1 100 350 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 16777216 100 350 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -2 100 350 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 5 -1 100 350 100 0 0"));  // no such effect
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 49 350 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 100 1001 100 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 100 350 101 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 100 350 100 3 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 100 350 100 0 40")); // too small to shrink to
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 0 1 -1 100 350 100 0 100"));
             Assert.Throws<ArgumentException>(() => TrailTune.Parse(null));
+        }
+
+        [Fact]
+        public void ShrunkCursorKeepsItsSizeAndClickPoint()
+        {
+            byte[] blob = CursorResource.Build(Square(64), 10, 20);
+            byte[] small = CursorResource.Shrunk(blob, 50);
+            Assert.Equal(blob.Length, small.Length);
+            Assert.Equal(10, BitConverter.ToUInt16(small, 0));
+            Assert.Equal(20, BitConverter.ToUInt16(small, 2));
+            // Rows are bottom-up: alpha at (x, y) is at 44 + 4 × (64 × (63 − y) + x) + 3.
+            Func<byte[], int, int, byte> alpha = (d, x, y) => d[44 + 4 * (64 * (63 - y) + x) + 3];
+            Assert.Equal(255, alpha(small, 10, 20));   // the click point is still covered
+            // Halved around (10.5, 20.5), the 64 px square now spans about x 5..37, y 10..42.
+            Assert.Equal(255, alpha(small, 30, 35));
+            Assert.Equal(0, alpha(small, 40, 45));
+            Assert.Equal(0, alpha(small, 2, 2));
+            Assert.Equal(255, alpha(blob, 40, 45));
         }
 
         [Fact]

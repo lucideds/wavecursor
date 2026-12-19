@@ -50,6 +50,14 @@ namespace WaveCursor
         /// <summary>0: the cursor's own main colour. 1: the trail's colour. 2: <see cref="ClickRgb"/>.</summary>
         [DataMember(Name = "clickColour", Order = 25)] public int ClickColour;
         [DataMember(Name = "clickRgb", Order = 26)] public int ClickRgb = DefaultClickRgb;
+        /// <summary>Click effect size, length and opacity, and which buttons count (see <see cref="TrailTune"/>).</summary>
+        [DataMember(Name = "clickSize", Order = 27)] public int ClickSize = TrailTune.DefaultClickSize;
+        [DataMember(Name = "clickLength", Order = 28)] public int ClickLength = TrailTune.DefaultClickLength;
+        [DataMember(Name = "clickOpacity", Order = 29)] public int ClickOpacity = TrailTune.DefaultClickOpacity;
+        [DataMember(Name = "buttons", Order = 30)] public int Buttons;
+        /// <summary>Shrink the pointer to <see cref="ShrinkSize"/> % while a button is held. Live, like the trail.</summary>
+        [DataMember(Name = "shrink", Order = 31)] public bool Shrink;
+        [DataMember(Name = "shrinkSize", Order = 32)] public int ShrinkSize = TrailTune.DefaultShrink;
 
         public const int MinLevel = -100, MaxLevel = 100, MinOpacity = 30, MaxCycleSeconds = 20;
         public const int ColourMatch = 0, ColourCustom = 1, ColourRainbow = 2;
@@ -63,6 +71,8 @@ namespace WaveCursor
             Name = "wave cursor"; Size = 30; X = BuiltinArt.ArrowX; Y = BuiltinArt.ArrowY; Corner = true;
             TrailLength = CursorTrail.DefaultLife; TrailWidth = CursorTrail.DefaultWidth; // missing in older files
             Opacity = 100; TrailOpacity = 100; TrailFade = 2; ClickRgb = DefaultClickRgb;
+            ClickSize = TrailTune.DefaultClickSize; ClickLength = TrailTune.DefaultClickLength;
+            ClickOpacity = TrailTune.DefaultClickOpacity; ShrinkSize = TrailTune.DefaultShrink;
         }
 
         public CursorShape Clone() { return (CursorShape)MemberwiseClone(); }
@@ -82,7 +92,9 @@ namespace WaveCursor
             return Trail == other.Trail && TrailLength == other.TrailLength && TrailWidth == other.TrailWidth &&
                    TrailOpacity == other.TrailOpacity && TrailFade == other.TrailFade && TrailStyle == other.TrailStyle &&
                    TrailColour == other.TrailColour && TrailHue == other.TrailHue && Click == other.Click &&
-                   ClickColour == other.ClickColour && ClickRgb == other.ClickRgb;
+                   ClickColour == other.ClickColour && ClickRgb == other.ClickRgb && ClickSize == other.ClickSize &&
+                   ClickLength == other.ClickLength && ClickOpacity == other.ClickOpacity && Buttons == other.Buttons &&
+                   Shrink == other.Shrink && ShrinkSize == other.ShrinkSize;
         }
 
         public void CopyTrailFrom(CursorShape other)
@@ -90,7 +102,9 @@ namespace WaveCursor
             Trail = other.Trail; TrailLength = other.TrailLength; TrailWidth = other.TrailWidth;
             TrailOpacity = other.TrailOpacity; TrailFade = other.TrailFade; TrailStyle = other.TrailStyle;
             TrailColour = other.TrailColour; TrailHue = other.TrailHue; Click = other.Click;
-            ClickColour = other.ClickColour; ClickRgb = other.ClickRgb;
+            ClickColour = other.ClickColour; ClickRgb = other.ClickRgb; ClickSize = other.ClickSize;
+            ClickLength = other.ClickLength; ClickOpacity = other.ClickOpacity; Buttons = other.Buttons;
+            Shrink = other.Shrink; ShrinkSize = other.ShrinkSize;
         }
 
         public Look Look()
@@ -109,6 +123,8 @@ namespace WaveCursor
                 Life = TrailLength, Width = TrailWidth, Opacity = TrailOpacity, Fade = TrailFade, Style = TrailStyle,
                 Hue = TrailColour == ColourCustom ? TrailHue : Hue, Rainbow = TrailColour == ColourRainbow, Click = Click,
                 ClickRgb = ClickColour == ClickCustom ? ClickRgb : ClickColour == ClickMatchTrail || !sample ? -1 : CursorColour(),
+                ClickSize = ClickSize, ClickLength = ClickLength, ClickOpacity = ClickOpacity, Buttons = Buttons,
+                Shrink = Shrink ? ShrinkSize : TrailTune.ShrinkOff,
             };
         }
 
@@ -145,6 +161,7 @@ namespace WaveCursor
                    Tune(false).IsValid() && TrailHue >= CursorRenderer.MinHue && TrailHue <= CursorRenderer.MaxHue &&
                    TrailColour >= ColourMatch && TrailColour <= ColourRainbow &&
                    ClickColour >= ClickMatchCursor && ClickColour <= ClickCustom && ClickRgb >= 0 && ClickRgb <= 0xFFFFFF &&
+                   ShrinkSize >= TrailTune.MinShrink && ShrinkSize <= TrailTune.MaxShrink &&
                    Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
                    Saturation >= MinLevel && Saturation <= MaxLevel && Brightness >= MinLevel && Brightness <= MaxLevel &&
                    Opacity >= MinOpacity && Opacity <= 100 && Edge >= WaveCursor.Look.EdgeNone && Edge <= WaveCursor.Look.EdgeShadow &&

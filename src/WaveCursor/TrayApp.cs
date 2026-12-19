@@ -103,12 +103,12 @@ namespace WaveCursor
 
         public bool TrailWanted(CursorShape shape) { return shape.Trail && !power.On; }
 
-        /// <summary>Power saver turns the trail and click effect off; the saved choice stays.</summary>
+        /// <summary>Power saver turns the trail, click effect and shrinking off; the saved choice stays.</summary>
         CursorShape EffectiveShape(CursorShape shape)
         {
             CursorShape copy = shape.Clone();
             copy.Trail = TrailWanted(shape);
-            if (power.On) copy.Click = TrailTune.ClickOff;
+            if (power.On) { copy.Click = TrailTune.ClickOff; copy.Shrink = false; }
             return copy;
         }
 

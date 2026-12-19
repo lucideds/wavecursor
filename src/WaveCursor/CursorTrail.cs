@@ -3,7 +3,7 @@
 // Optional, non-activating Windows trail, hidden over the owner's own windows
 // (the settings window has its own preview). Only keep the last Life ms of motion
 // (145 by default). With a click effect on, poll whether a mouse button is down
-// (GetAsyncKeyState, no hook) and draw a short ring there; nothing is recorded.
+// (GetAsyncKeyState, no hook) and draw a short ring, pulse or burst there; nothing is recorded.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -37,6 +37,7 @@ sealed class CursorTrail : IDisposable {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window,IntPtr dst,ref Point point,ref Size size,
         IntPtr src,ref Point origin,int key,ref Blend blend,int flags);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -47,8 +48,7 @@ sealed class CursorTrail : IDisposable {
 
     struct Sample { public Point point; public long at; }
     readonly List<Sample> path = new List<Sample>();
-    // Click effects: where a button went down, and when. Each lasts RippleMs.
-    const int RippleMs = 350;
+    // Click effects: where a button went down, and when. Each lasts tune.ClickLength ms.
     readonly List<Sample> ripples = new List<Sample>();
     bool buttonDown, overOwner;
     readonly IntPtr[] ours; // the pointers this session replaced: the trail shows only while one is visible
@@ -156,7 +156,9 @@ sealed class CursorTrail : IDisposable {
         surface = new Bitmap(w,h,w*4,PixelFormat.Format32bppPArgb,pixels);
         paint = Graphics.FromImage(surface);
     }
-    double RippleReach { get { return size*.8+Math.Max(2,size/12.0); } }
+    double ClickScale { get { return size*tune.ClickSize/100.0; } }
+    double RippleStroke { get { return Math.Max(2,ClickScale/12); } }
+    double RippleReach { get { return ClickScale*.8+RippleStroke; } }
     void Paint(long now,bool show) {
         if (window == null) Prepare();
         int pad = (int)Math.Ceiling(Math.Max(width/2,ripples.Count>0 ? RippleReach : 0))+1;
@@ -237,21 +239,54 @@ sealed class CursorTrail : IDisposable {
             previous=s;
         }
     }
+    // The same curves as clickFrame in editor.js: t runs 0..1 over the effect's length, eased out.
     void PaintRipples(long now,Point pos) {
         if (ripples.Count==0) return;
         paint.SmoothingMode = SmoothingMode.AntiAlias;
         Color colour = tune.ClickRgb >= 0 ? Color.FromArgb(tune.ClickRgb | unchecked((int)0xFF000000)) : colours[stamps.Length-1];
+        double scale = ClickScale, stroke = RippleStroke, strength = tune.ClickOpacity/100.0;
         foreach (Sample r in ripples) {
-            double t = Math.Min(1,(now-r.at)/(double)RippleMs), ease = 1-(1-t)*(1-t);
-            float radius = (float)(size*(.2+.6*ease)), cx = r.point.X-pos.X, cy = r.point.Y-pos.Y;
-            int alpha = (int)Math.Round(255*(1-t)*(tune.Click==TrailTune.ClickPulse ? .45 : .9));
-            if (alpha<=0) continue;
-            if (tune.Click==TrailTune.ClickPulse)
-                using (Brush brush = new SolidBrush(Color.FromArgb(alpha,colour)))
-                    paint.FillEllipse(brush,cx-radius,cy-radius,2*radius,2*radius);
-            else using (Pen pen = new Pen(Color.FromArgb(alpha,colour),(float)Math.Max(2,size/12.0)))
-                paint.DrawEllipse(pen,cx-radius,cy-radius,2*radius,2*radius);
+            double t = Math.Min(1,(now-r.at)/(double)tune.ClickLength);
+            float cx = r.point.X-pos.X, cy = r.point.Y-pos.Y;
+            switch (tune.Click) {
+            case TrailTune.ClickPulse:
+                Disc(cx,cy,scale*(.2+.6*Ease(t)),Alpha(colour,(1-t)*.45*strength));
+                break;
+            case TrailTune.ClickBurst:
+                // Eight short sparks fly out from the click point and fade.
+                using (Pen pen = new Pen(Alpha(colour,(1-t)*.9*strength),(float)(stroke*(1-.5*t))) { StartCap=LineCap.Round, EndCap=LineCap.Round }) {
+                    double e = Ease(t), inner = scale*(.1+.6*e), outer = scale*(.4+.3*e);
+                    for (int i=0;i<8;i++) {
+                        double a = i*Math.PI/4, ux = Math.Cos(a), uy = Math.Sin(a);
+                        paint.DrawLine(pen,(float)(cx+ux*inner),(float)(cy+uy*inner),(float)(cx+ux*outer),(float)(cy+uy*outer));
+                    }
+                }
+                break;
+            case TrailTune.ClickDouble:
+                // A second, smaller ring follows the first a quarter of the way in.
+                Ring(cx,cy,scale*(.2+.6*Ease(t)),stroke,Alpha(colour,(1-t)*.9*strength));
+                if (t>.25) {
+                    double u = (t-.25)/.75;
+                    Ring(cx,cy,scale*.65*(.2+.6*Ease(u)),stroke,Alpha(colour,(1-u)*.9*strength));
+                }
+                break;
+            default:
+                Ring(cx,cy,scale*(.2+.6*Ease(t)),stroke,Alpha(colour,(1-t)*.9*strength));
+                break;
+            }
         }
+    }
+    static double Ease(double t) { return 1-(1-t)*(1-t); }
+    static Color Alpha(Color c,double a) { return Color.FromArgb((int)Math.Round(255*Math.Max(0,Math.Min(1,a))),c); }
+    void Ring(float cx,float cy,double radius,double stroke,Color colour) {
+        if (colour.A==0) return;
+        float r = (float)radius;
+        using (Pen pen = new Pen(colour,(float)stroke)) paint.DrawEllipse(pen,cx-r,cy-r,2*r,2*r);
+    }
+    void Disc(float cx,float cy,double radius,Color colour) {
+        if (colour.A==0) return;
+        float r = (float)radius;
+        using (Brush brush = new SolidBrush(colour)) paint.FillEllipse(brush,cx-r,cy-r,2*r,2*r);
     }
     void Hide() {
         path.Clear();
@@ -266,24 +301,24 @@ sealed class CursorTrail : IDisposable {
         CursorInfo info = new CursorInfo { size=Marshal.SizeOf(typeof(CursorInfo)) };
         if (!GetCursorInfo(ref info) || info.flags!=1 || Array.IndexOf(ours,info.cursor)<0) {
             Hide();
-            buttonDown = clicks && ButtonDown();
+            buttonDown = clicks && ButtonDown(tune.Buttons);
             return clicks ? 20 : 25;
         }
         while (path.Count>0 && now-path[0].at>=Life) path.RemoveAt(0);
-        while (ripples.Count>0 && now-ripples[0].at>=RippleMs) ripples.RemoveAt(0);
+        while (ripples.Count>0 && now-ripples[0].at>=tune.ClickLength) ripples.RemoveAt(0);
         if (last!=info.position) {
             last=info.position;
             uint pid;
             overOwner = GetWindowThreadProcessId(WindowFromPoint(last),out pid)==0 || pid==owner;
             if (overOwner) {
                 Hide();
-                buttonDown = clicks && ButtonDown();
+                buttonDown = clicks && ButtonDown(tune.Buttons);
                 return 16;
             }
             if (trailOn) path.Add(new Sample { point=last, at=now });
         }
         if (clicks) {
-            bool down = ButtonDown();
+            bool down = ButtonDown(tune.Buttons);
             if (down && !buttonDown && !overOwner) ripples.Add(new Sample { point=info.position, at=now });
             buttonDown = down;
         }
@@ -292,7 +327,16 @@ sealed class CursorTrail : IDisposable {
         Paint(now,true);
         return 10;
     }
-    static bool ButtonDown() { return ((GetAsyncKeyState(1)|GetAsyncKeyState(2)) & 0x8000) != 0; }
+    /// <summary>
+    /// Whether a button that counts is down. GetAsyncKeyState reads the physical buttons, so with the buttons
+    /// swapped in Windows the primary one is the right-hand one.
+    /// </summary>
+    internal static bool ButtonDown(int buttons) {
+        int primary = GetSystemMetrics(23) != 0 ? 2 : 1; // SM_SWAPBUTTON
+        int state = buttons == TrailTune.ButtonsPrimary ? GetAsyncKeyState(primary) :
+            GetAsyncKeyState(1)|GetAsyncKeyState(2)|(buttons == TrailTune.ButtonsAll ? GetAsyncKeyState(4) : 0);
+        return (state & 0x8000) != 0;
+    }
     /// <summary>Changes the options live. Anything but the length needs new stamps.</summary>
     public void Tune(TrailTune next) {
         if (next == null || !next.IsValid()) throw new ArgumentException();
@@ -310,8 +354,15 @@ sealed class CursorTrail : IDisposable {
         if (surface.GetPixel(0,0).A!=0 || (!UseTexture && surface.GetPixel(77+(int)Math.Ceiling(width/2)+1,16+(int)Math.Ceiling(width/2)).A==0))
             throw new InvalidOperationException();
         Paint(144,false);
-        ripples.Add(new Sample { point=new Point(80,30), at=140 });
-        Paint(200,false);
+        // Every click effect, whatever the payload chose.
+        int click = tune.Click;
+        for (int kind=TrailTune.ClickRing;kind<=TrailTune.ClickDouble;kind++) {
+            tune.Click = kind;
+            ripples.Add(new Sample { point=new Point(80,30), at=140 });
+            Paint(200,false);
+            ripples.Clear();
+        }
+        tune.Click = click;
         Hide();
     }
     // Drop the HWND before blocking on the pipe with no message pump.

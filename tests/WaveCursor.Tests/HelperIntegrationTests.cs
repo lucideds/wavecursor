@@ -103,7 +103,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(shape.ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2 16711680\nkeep\n");
+                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2 16711680 250 1000 10 2 60\nkeep\n");
                 helper.StandardInput.Flush();
                 Assert.Equal("active", helper.StandardOutput.ReadLine());
                 helper.StandardInput.Close();
@@ -116,7 +116,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(CursorShape.Default().ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0 -1\n");
+                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0 -1 100 350 100 0 0\n");
                 helper.StandardInput.Flush();
                 Assert.True(helper.WaitForExit(5000));
                 Assert.Equal(0, helper.ExitCode);
@@ -141,7 +141,7 @@ namespace WaveCursor.Tests
             shape.Hue = 120; shape.Saturation = 50; shape.Brightness = -20; shape.Opacity = 80;
             shape.Edge = Look.EdgeShadow; shape.Mirror = true; shape.Cycle = 3;
             shape.AllPointers = true; shape.KeepText = true;
-            shape.TrailStyle = TrailTune.StyleRibbon; shape.TrailColour = CursorShape.ColourRainbow; shape.Click = TrailTune.ClickPulse;
+            shape.TrailStyle = TrailTune.StyleRibbon; shape.TrailColour = CursorShape.ColourRainbow; shape.Click = TrailTune.ClickPulse; shape.Shrink = true; shape.ShrinkSize = 50;
             using (Process helper = Start("--check"))
             {
                 helper.StandardInput.Write(shape.ToPayload().Serialize());
