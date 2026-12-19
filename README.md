@@ -47,6 +47,8 @@ When a newer version is out, a tray balloon and an **Update** button offer it. U
 
 If the app's folder can't be written without admin rights (such as under Program Files), or a release has no checksum, the release page opens instead so you can download it yourself.
 
+**Channel:** *Stable releases* (the default) installs numbered releases like 1.2.0. *Nightly builds* installs every change to `main` as soon as it passes its tests, from the `nightly` pre-release; those are numbered with the build run, like 1.2.0.57, and may have bugs. Switching back to Stable keeps the nightly until the next release, which then installs over it.
+
 ## My cursor is stuck
 
 That only happens if the background helper process (a second `wavecursor.exe`) is killed on its own. To get your pointers back, do any one of these:
@@ -95,7 +97,7 @@ dotnet build -c Release
 dotnet test --filter "Category!=LiveCursor"
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) builds and tests every push and pull request on Windows, and uploads the portable app as a build artifact. Pushing a tag like `v0.1.0` also publishes a release with `wavecursor-0.1.0.zip`.
+GitHub Actions (`.github/workflows/build.yml`) builds and tests every push and pull request on Windows, and uploads the portable app as a build artifact. Pushing a tag like `v1.2.0` also publishes a release with `wavecursor-1.2.0.zip` and its `.sha256` checksum. Every push to `main` that passes also replaces the `nightly` pre-release with that build (versioned with the run number) for the Nightly update channel.
 
 To run the tests that change the real system pointer for a moment (run them on a VM or when you don't mind):
 

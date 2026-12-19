@@ -270,6 +270,8 @@ namespace WaveCursor
         /// <summary>Off until the user turns it on: the only thing in the app that goes online.</summary>
         [DataMember(Name = "checkUpdates", Order = 9)] public bool CheckUpdates;
         [DataMember(Name = "lastUpdateCheck", Order = 10)] public long LastUpdateCheck; // UTC ticks
+        /// <summary>Update from the nightly pre-release (every passing push to main) instead of stable releases.</summary>
+        [DataMember(Name = "nightly", Order = 11)] public bool Nightly;
 
         public const int MaxSaved = 24;
 

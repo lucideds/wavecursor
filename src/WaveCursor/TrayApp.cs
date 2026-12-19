@@ -302,6 +302,17 @@ namespace WaveCursor
             get { return Settings.CheckUpdates && DateTime.UtcNow - new DateTime(Settings.LastUpdateCheck, DateTimeKind.Utc) >= TimeSpan.FromHours(24); }
         }
 
+        /// <summary>Stable releases, or nightly builds. Switching forgets what the other channel offered and checks again.</summary>
+        public void SetNightly(bool nightly)
+        {
+            if (Settings.Nightly == nightly) return;
+            Settings.Nightly = nightly;
+            SaveSettings();
+            Available = null;
+            if (Settings.CheckUpdates) CheckForUpdates(false);
+            else UpdateNow("");
+        }
+
         public void SetCheckUpdates(bool on)
         {
             if (Settings.CheckUpdates != on) { Settings.CheckUpdates = on; SaveSettings(); }
@@ -324,12 +335,13 @@ namespace WaveCursor
             if (UpdateBusy) return;
             UpdateBusy = true;
             UpdateNow("Checking…");
+            bool nightly = Settings.Nightly;
             var context = System.Threading.SynchronizationContext.Current;
             System.Threading.Tasks.Task.Run(() =>
             {
                 ReleaseInfo latest = null;
                 Exception error = null;
-                try { latest = Updater.Latest(); } catch (Exception e) { error = e; }
+                try { latest = Updater.Latest(nightly); } catch (Exception e) { error = e; }
                 context.Post(_ => Checked(latest, error, manual), null);
             });
         }
@@ -348,7 +360,8 @@ namespace WaveCursor
             Available = Updater.IsNewer(latest) ? latest : null;
             if (Available == null)
             {
-                UpdateNow("You have the latest version (" + AppInfo.Version + ").");
+                UpdateNow(latest == null && Settings.Nightly ? "There's no nightly build yet." :
+                          "You have the latest " + (Settings.Nightly ? "build" : "version") + " (" + AppInfo.Version + ").");
                 if (manual && Editor == null) Balloon(AppInfo.Name, UpdateStatus, false);
                 return;
             }

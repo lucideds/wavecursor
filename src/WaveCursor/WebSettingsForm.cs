@@ -227,6 +227,10 @@ namespace WaveCursor
                     if (m.TryGetValue("on", out on) && on is bool) app.SetCheckUpdates((bool)on);
                     break;
                 case "checkUpdate": app.CheckForUpdates(true); break;
+                case "channel":
+                    object nightly;
+                    if (m.TryGetValue("nightly", out nightly) && nightly is bool) app.SetNightly((bool)nightly);
+                    break;
                 case "installUpdate": app.InstallUpdate(); break;
                 case "startup":
                     // The app decides; the page redraws from what it reports back (StartupChanged → SendStartup).
@@ -339,7 +343,7 @@ namespace WaveCursor
         {
             Post("update", new Dictionary<string, object>
             {
-                { "on", app.Settings.CheckUpdates }, { "status", app.UpdateStatus }, { "busy", app.UpdateBusy },
+                { "on", app.Settings.CheckUpdates }, { "nightly", app.Settings.Nightly }, { "status", app.UpdateStatus }, { "busy", app.UpdateBusy },
                 { "available", app.Available == null ? null : app.Available.Name },
             });
         }

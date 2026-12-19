@@ -127,10 +127,42 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
-        public void UpdatesAreOffUntilTurnedOn()
+        public void UpdatesAreOffUntilTurnedOnAndStableByDefault()
         {
             Assert.False(new AppSettings().CheckUpdates);
             Assert.False(AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1}")).CheckUpdates);
+            Assert.False(new AppSettings().Nightly);
+        }
+
+        const string NightlyDownloads = "https://github.com/" + AppInfo.UpdateRepo + "/releases/download/nightly/";
+
+        [Fact]
+        public void ReadsTheNightlyVersionFromItsZip()
+        {
+            ReleaseInfo r = Updater.ParseNightly(Release("nightly",
+                ("wavecursor-9.0.0.57.zip", NightlyDownloads + "wavecursor-9.0.0.57.zip"),
+                ("wavecursor-9.0.0.57.zip.sha256", NightlyDownloads + "wavecursor-9.0.0.57.zip.sha256")));
+            Assert.Equal(new Version(9, 0, 0, 57), r.Version);
+            Assert.True(r.Nightly);
+            Assert.True(r.Installable);
+            Assert.Equal("nightly 9.0.0.57", r.Name);
+            // Not the nightly tag, or no numbered zip: nothing to offer.
+            Assert.Null(Updater.ParseNightly(Release("v9.0.0", ("wavecursor-9.0.0.57.zip", NightlyDownloads + "wavecursor-9.0.0.57.zip"))));
+            Assert.Null(Updater.ParseNightly(Release("nightly", ("wavecursor-9.0.0.zip", NightlyDownloads + "wavecursor-9.0.0.zip"))));
+            // A nightly zip hosted anywhere else is ignored.
+            Assert.False(Updater.ParseNightly(Release("nightly",
+                ("wavecursor-9.0.0.57.zip", "https://example.com/wavecursor-9.0.0.57.zip"),
+                ("wavecursor-9.0.0.57.zip.sha256", NightlyDownloads + "wavecursor-9.0.0.57.zip.sha256"))).Installable);
+        }
+
+        [Fact]
+        public void NightlyBuildsSortBetweenReleases()
+        {
+            // 1.2.0 < nightly 1.2.0.57 < nightly 1.2.0.58 < 1.2.1: switching back to Stable waits for the next release.
+            Version stable = new Version(1, 2, 0), nightly = new Version(1, 2, 0, 57), later = new Version(1, 2, 0, 58), next = new Version(1, 2, 1);
+            Assert.True(stable < nightly && nightly < later && later < next);
+            Assert.Equal("1.2.0.57", Updater.Text(nightly));
+            Assert.Equal("1.2.0", Updater.Text(stable));
         }
     }
 }

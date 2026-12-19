@@ -1,6 +1,8 @@
 # Builds, tests and packages wave cursor on Windows.
 # Every push and pull request uploads the portable zip as a build artifact.
 # Pushing a tag like v0.1.0 also publishes it as a GitHub release.
+# Every push to main that passes also replaces the "nightly" pre-release, which the app's Nightly
+# update channel installs. Its version is the project's plus the run number, e.g. 1.2.0.57.
 name: build
 
 on:
@@ -16,6 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -23,8 +27,18 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content 'src\WaveCursor\WaveCursor.csproj'
+          $version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
+          elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { $version = "$version.$env:GITHUB_RUN_NUMBER" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
       - name: Build
-        run: dotnet build wavecursor.sln -c Release -nologo
+        run: dotnet build wavecursor.sln -c Release -nologo -p:Version=${{ steps.version.outputs.version }}
 
       # LiveCursor tests change the real system pointer, so they never run here.
       - name: Test
@@ -35,10 +49,7 @@ jobs:
         shell: pwsh
         run: |
           $bin = 'src\WaveCursor\bin\Release\net48'
-          [xml]$proj = Get-Content 'src\WaveCursor\WaveCursor.csproj'
-          $version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
-          $name = "wavecursor-$version"
+          $name = "wavecursor-${{ steps.version.outputs.version }}"
           $stage = Join-Path 'dist' $name
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item "$bin\wavecursor.exe", "$bin\wavecursor.exe.config" $stage
@@ -80,3 +91,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" wavecursor-*.zip wavecursor-*.zip.sha256 --repo "$GITHUB_REPOSITORY" --title "wave cursor $GITHUB_REF_NAME" --generate-notes
+
+  nightly:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # One publish at a time, in order; a slower older run never replaces a newer nightly (checked below).
+    concurrency:
+      group: nightly
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifact
+
+      - name: Zip
+        run: |
+          name="wavecursor-$VERSION"
+          src=artifact
+          if [ -d "artifact/$name" ]; then src="artifact/$name"; fi
+          test -f "$src/wavecursor.exe"
+          (cd "$src" && zip -r "$GITHUB_WORKSPACE/$name.zip" .)
+          sha256sum "$name.zip" > "$name.zip.sha256"
+
+      - name: Publish nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json name --jq .name 2>/dev/null || true)
+          run="${VERSION##*.}"
+          if [ -n "$current" ] && [ "${current##*.}" -gt "$run" ] 2>/dev/null; then
+            echo "The nightly is already newer ($current); not replacing it."; exit 0
+          fi
+          gh release delete nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create nightly "wavecursor-$VERSION.zip" "wavecursor-$VERSION.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "wave cursor nightly $VERSION" \
+            --notes "Built from $GITHUB_SHA by run $GITHUB_RUN_NUMBER. Replaced by every push to main that passes its tests. Not a stable release."

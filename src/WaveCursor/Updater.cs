@@ -20,9 +20,10 @@ namespace WaveCursor
         public string Zip;      // wavecursor-&lt;version&gt;.zip, or null if the release has none
         public string Checksum; // wavecursor-&lt;version&gt;.zip.sha256, or null
         public long ZipSize;
+        public bool Nightly;    // from the rolling nightly pre-release
 
         public bool Installable { get { return Zip != null && Checksum != null; } }
-        public string Name { get { return Updater.Text(Version); } }
+        public string Name { get { return (Nightly ? "nightly " : "") + Updater.Text(Version); } }
     }
 
     /// <summary>
@@ -34,6 +35,10 @@ namespace WaveCursor
     internal static class Updater
     {
         const string Api = "https://api.github.com/repos/" + AppInfo.UpdateRepo + "/releases/latest";
+        /// <summary>The rolling pre-release the workflow replaces on every passing push to main.</summary>
+        const string NightlyApi = "https://api.github.com/repos/" + AppInfo.UpdateRepo + "/releases/tags/nightly";
+        static readonly System.Text.RegularExpressions.Regex NightlyZip =
+            new System.Text.RegularExpressions.Regex(@"^wavecursor-(\d+\.\d+\.\d+\.\d+)\.zip$");
         const string PagePrefix = "https://github.com/" + AppInfo.UpdateRepo + "/releases/";
         const string DownloadPrefix = "https://github.com/" + AppInfo.UpdateRepo + "/releases/download/";
         internal const string TempPrefix = "wavecursor-update-";
@@ -42,26 +47,64 @@ namespace WaveCursor
 
         public static Version Current { get { return Trim(typeof(AppInfo).Assembly.GetName().Version); } }
 
-        static Version Trim(Version v) { return new Version(v.Major, v.Minor, Math.Max(0, v.Build)); }
+        /// <summary>Major.minor.patch, plus the run number for nightly builds (1.2.0.57).</summary>
+        static Version Trim(Version v)
+        {
+            return v.Revision > 0 ? new Version(v.Major, v.Minor, Math.Max(0, v.Build), v.Revision) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+        }
 
-        public static string Text(Version v) { return v.Major + "." + v.Minor + "." + v.Build; }
+        public static string Text(Version v) { return v.Major + "." + v.Minor + "." + v.Build + (v.Revision > 0 ? "." + v.Revision : ""); }
 
         // ------------------------------------------------------------ check
 
-        /// <summary>The latest release, or null when GitHub has none. Throws when GitHub can't be reached.</summary>
-        public static ReleaseInfo Latest()
+        /// <summary>
+        /// The latest stable release, or with <paramref name="nightly"/> the current nightly build; null when there is
+        /// none. Throws when GitHub can't be reached.
+        /// </summary>
+        public static ReleaseInfo Latest(bool nightly = false)
         {
-            return Parse(Encoding.UTF8.GetString(Fetch(Api, 1024 * 1024, "application/vnd.github+json")));
+            byte[] json;
+            try { json = Fetch(nightly ? NightlyApi : Api, 1024 * 1024, "application/vnd.github+json"); }
+            catch (WebException e) when (e.Response is HttpWebResponse r && r.StatusCode == HttpStatusCode.NotFound) { return null; }
+            return nightly ? ParseNightly(Encoding.UTF8.GetString(json)) : Parse(Encoding.UTF8.GetString(json));
+        }
+
+        /// <summary>
+        /// Reads the nightly pre-release. Its tag is just "nightly", so the version comes from its zip's name
+        /// (wavecursor-1.2.0.57.zip). Links must point into this project's releases.
+        /// </summary>
+        internal static ReleaseInfo ParseNightly(string json)
+        {
+            var release = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+            object tag, assets;
+            if (release == null || !release.TryGetValue("tag_name", out tag) || (tag as string) != "nightly") return null;
+            if (!release.TryGetValue("assets", out assets) || !(assets is System.Collections.ArrayList)) return null;
+            foreach (object item in (System.Collections.ArrayList)assets)
+            {
+                var asset = item as Dictionary<string, object>;
+                object name;
+                if (asset == null || !asset.TryGetValue("name", out name) || !(name is string)) continue;
+                var match = NightlyZip.Match((string)name);
+                Version version;
+                if (match.Success && Version.TryParse(match.Groups[1].Value, out version))
+                {
+                    // Same reading as a stable release, now that the version is known.
+                    var info = Parse(json, Trim(version));
+                    if (info != null) info.Nightly = true;
+                    return info;
+                }
+            }
+            return null;
         }
 
         /// <summary>Reads GitHub's release JSON. Links must point into this project's releases; anything else is ignored.</summary>
-        internal static ReleaseInfo Parse(string json)
+        internal static ReleaseInfo Parse(string json, Version known = null)
         {
             var release = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
             object tag, page, assets;
             if (release == null || !release.TryGetValue("tag_name", out tag) || !(tag is string)) return null;
-            Version version;
-            if (!Version.TryParse(((string)tag).TrimStart('v', 'V'), out version)) return null;
+            Version version = known;
+            if (version == null && !Version.TryParse(((string)tag).TrimStart('v', 'V'), out version)) return null;
             version = Trim(version);
             var info = new ReleaseInfo { Version = version, Page = PagePrefix + "tag/" + Uri.EscapeDataString((string)tag) };
             if (release.TryGetValue("html_url", out page) && page is string && ((string)page).StartsWith(PagePrefix, StringComparison.Ordinal))

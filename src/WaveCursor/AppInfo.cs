@@ -12,13 +12,13 @@ namespace WaveCursor
         /// <summary>Where updates come from: this project's GitHub releases.</summary>
         public const string UpdateRepo = "lucideds/wavecursor";
 
-        /// <summary>The project's &lt;Version&gt;, e.g. 1.1.0.</summary>
+        /// <summary>The project's &lt;Version&gt;, e.g. 1.2.0, or 1.2.0.57 for a nightly build (run 57).</summary>
         public static string Version
         {
             get
             {
                 System.Version v = typeof(AppInfo).Assembly.GetName().Version;
-                return v.Major + "." + v.Minor + "." + v.Build;
+                return v.Major + "." + v.Minor + "." + v.Build + (v.Revision > 0 ? "." + v.Revision : "");
             }
         }
 

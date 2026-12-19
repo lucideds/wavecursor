@@ -890,6 +890,11 @@
   // Updates: the app checks, downloads and installs; the page shows what it reports.
   function showUpdate(m){
     byId('cursorUpdates').checked=m.on
+    byId('cursorChannel').value=m.nightly?'nightly':'stable'
+    byId('cursorChannelHint').textContent=m.nightly?
+      'Every change as soon as it passes its tests. Newest features, but may have bugs. Switch back to Stable any time; the next release then installs over it.':
+      'Tested, numbered releases only.'
+
     const status=byId('cursorUpdateStatus')
     status.textContent=m.status||(m.on?'':'Off: the app never goes online.')
     status.classList.toggle('available',!!m.available&&!m.busy)
@@ -900,6 +905,7 @@
     install.textContent=m.available?'Update to '+m.available:'Update'
   }
   byId('cursorUpdates').onchange=e=>send('updates',{on:e.target.checked})
+  byId('cursorChannel').onchange=e=>send('channel',{nightly:e.target.value==='nightly'})
   byId('cursorUpdateCheck').onclick=()=>send('checkUpdate')
   byId('cursorUpdateInstall').onclick=()=>send('installUpdate')
   byId('cursorHotkeyClear').onclick=()=>send('hotkey',{modifiers:0,key:0})

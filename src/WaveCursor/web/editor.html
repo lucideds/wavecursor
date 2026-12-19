@@ -157,6 +157,13 @@
     <p id="cursorHotkeyHint">Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.</p>
     <h3>Updates</h3>
     <label class="cursorRow">Check for updates daily<input type="checkbox" id="cursorUpdates"></label>
+    <label class="cursorRow">Channel
+      <select id="cursorChannel">
+        <option value="stable">Stable releases</option>
+        <option value="nightly">Nightly builds</option>
+      </select>
+    </label>
+    <p id="cursorChannelHint"></p>
     <div class="cursorRow cursorUpdateRow">
       <span id="cursorUpdateStatus" role="status"></span>
       <button id="cursorUpdateCheck">Check now</button>
