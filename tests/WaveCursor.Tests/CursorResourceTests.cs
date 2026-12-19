@@ -221,6 +221,34 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
+        public void CentreFindsTheMiddleOfWhatIsDrawn()
+        {
+            // A solid square drawn off the middle of a 128 px image, with a faint glow further right.
+            var bitmap = new System.Drawing.Bitmap(128, 128);
+            using (var g = System.Drawing.Graphics.FromImage(bitmap))
+            {
+                g.Clear(System.Drawing.Color.Transparent);
+                using (var glow = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(60, 255, 255, 0)))
+                    g.FillRectangle(glow, 70, 30, 50, 40);
+                using (var solid = new System.Drawing.SolidBrush(System.Drawing.Color.Yellow))
+                    g.FillRectangle(solid, 20, 30, 40, 40);
+            }
+            byte[] png;
+            using (var stream = new System.IO.MemoryStream()) { bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png); png = stream.ToArray(); }
+            var skin = new SkinData { Name = "off centre", Base = new SkinPart { Png = png, Scale = 1 }, Centered = true };
+            CursorShape shape = CursorShape.FromSkin(skin, CursorShape.Default());
+            Assert.False(shape.Corner);
+            Assert.Equal(39.5 / 127, shape.X, 3);   // the square's middle, not 0.5, and the glow doesn't pull it right
+            Assert.Equal(49.5 / 127, shape.Y, 3);
+            Assert.True(shape.IsCentred());
+            shape.X = shape.Y = .5;
+            Assert.False(shape.IsCentred());        // the old "middle of the image" point no longer counts as centred
+            shape.Centre();
+            shape.Size = 64;
+            Assert.Equal(20, shape.ToPayload().X);  // round(63 × 39.5 / 127): the hotspot lands on the square's middle
+        }
+
+        [Fact]
         public void TuneLineRoundTripsAndRejectsJunk()
         {
             var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 2, ClickRgb = 0xABCDEF };

@@ -207,6 +207,31 @@
     }
     return byte(sum[0]/sum[3])<<16|byte(sum[1]/sum[3])<<8|byte(sum[2]/sum[3])
   }
+  // Where the drawing is centred, as hotspot fractions: the middle of its solid pixels (alpha ≥ 50 %), so a glow
+  // on one side doesn't pull it over. Skins often sit a little off the middle of their image.
+  // Same steps as CursorRenderer.VisualCentre in the app (on the 128 px image, rounded to 4 places).
+  const centres=new WeakMap()
+  function visualCentre(img){
+    if(centres.has(img))return centres.get(img)
+    const n=128,d=draw(img,n).getImageData(0,0,n,n).data
+    let centre={x:.5,y:.5}
+    for(const floor of [128,1]){
+      let sx=0,sy=0,total=0
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+        const a=d[(y*n+x)*4+3]
+        if(a<floor)continue
+        sx+=x*a;sy+=y*a;total+=a
+      }
+      if(total){centre={x:Math.round(sx/total/(n-1)*1e4)/1e4,y:Math.round(sy/total/(n-1)*1e4)/1e4};break}
+    }
+    centres.set(img,centre)
+    return centre
+  }
+  function centreOf(s,img){return s.image?visualCentre(img):{x:.5,y:.5}}
+  function isCentred(s,img){
+    const c=centreOf(s,img)
+    return !s.corner&&Math.abs(s.x-c.x)<1e-3&&Math.abs(s.y-c.y)<1e-3
+  }
   const hex=rgb=>'#'+rgb.toString(16).padStart(6,'0')
   const lookOf=s=>({hue:s.hue||0,saturation:s.saturation||0,brightness:s.brightness||0,opacity:s.opacity==null?100:s.opacity,edge:s.edge||0,mirror:!!s.mirror})
   const builtin=load('assets/cursor.svg')
@@ -549,7 +574,7 @@
     byId('cursorPointersHint').textContent={two:'Text, busy and resize pointers stay as Windows draws them.',
       most:'Every pointer uses this image except the text cursor, so you can still see where you type.',
       all:'Every pointer uses this image and click point, including text, busy and resize.'}[pointers]
-    byId('cursorAnchor').value=draft.corner?'corner':draft.x===.5&&draft.y===.5?'center':'manual'
+    byId('cursorAnchor').value=draft.corner?'corner':isCentred(draft,bitmap)?'center':'manual'
     const look=lookOf(draft)
     pointImg.src=render(bitmap,96,null,look)
     // The click point, where it lands in the drawn (padded, maybe mirrored) image.
@@ -732,7 +757,9 @@
   }
   byId('cursorAnchor').onchange=e=>{
     draft.corner=e.target.value==='corner'
-    draft.x=draft.y=draft.corner?0:.5
+    const centre=centreOf(draft,bitmap)
+    draft.x=draft.corner?0:centre.x
+    draft.y=draft.corner?0:centre.y
     if(draft.corner&&!draft.image){draft.x=2/28;draft.y=2/30}
     drawEditor()
     report()
@@ -740,8 +767,9 @@
   point.onclick=e=>{
     const box=point.getBoundingClientRect(),look=lookOf(draft),pad=padOf(96,look)/96
     const fx=clamp(((e.clientX-box.left)/box.width-pad)/(1-2*pad))
-    draft.x=e.detail?(look.mirror?1-fx:fx):.5
-    draft.y=e.detail?clamp(((e.clientY-box.top)/box.height-pad)/(1-2*pad)):.5
+    const centre=centreOf(draft,bitmap)  // a keyboard press (no pointer) centres it
+    draft.x=e.detail?(look.mirror?1-fx:fx):centre.x
+    draft.y=e.detail?clamp(((e.clientY-box.top)/box.height-pad)/(1-2*pad)):centre.y
     draft.corner=false
     drawEditor()
     report()

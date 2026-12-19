@@ -168,6 +168,30 @@ namespace WaveCursor
             return Math.Min(23, (int)(h / 15));
         }
 
+        /// <summary>
+        /// Where the cursor's drawing is centred, as fractions for a hotspot (pixel = (size − 1) × fraction): the middle
+        /// of its solid pixels (alpha ≥ 50 %), so a soft glow or shadow on one side doesn't pull it over. Skins often
+        /// sit a little off the middle of their image. Same steps as visualCentre() in web/editor.js.
+        /// </summary>
+        public static PointF VisualCentre(Pixels pixels)
+        {
+            int n = pixels.Size;
+            byte[] d = pixels.Bgra;
+            for (int floor = 128; floor >= 1; floor = floor > 1 ? 1 : 0)
+            {
+                double sx = 0, sy = 0, total = 0;
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        int a = d[(y * n + x) * 4 + 3];
+                        if (a < floor) continue;
+                        sx += x * a; sy += y * a; total += a;
+                    }
+                if (total > 0) return new PointF((float)(sx / total / (n - 1)), (float)(sy / total / (n - 1)));
+            }
+            return new PointF(.5f, .5f);
+        }
+
         /// <summary>Rotates the hue of straight-alpha pixels, keeping HSL saturation and lightness.</summary>
         public static Pixels ShiftHue(Pixels pixels, int degrees)
         {

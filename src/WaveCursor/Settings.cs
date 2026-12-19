@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -190,6 +191,32 @@ namespace WaveCursor
             return payload;
         }
 
+        /// <summary>Puts the click point at the centre of what the cursor draws (see CursorRenderer.VisualCentre).</summary>
+        public void Centre()
+        {
+            Corner = false;
+            X = Y = .5;
+            if (Image == null) return;
+            try
+            {
+                using (CursorArt art = Art())
+                {
+                    PointF c = CursorRenderer.VisualCentre(CursorRenderer.Render(art, 128));
+                    X = Math.Round(c.X, 4);
+                    Y = Math.Round(c.Y, 4);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>True when the click point is where <see cref="Centre"/> puts it.</summary>
+        public bool IsCentred()
+        {
+            CursorShape centred = Clone();
+            centred.Centre();
+            return !Corner && Math.Abs(X - centred.X) < 1e-3 && Math.Abs(Y - centred.Y) < 1e-3;
+        }
+
         public CursorArt Art()
         {
             return Image == null ? (CursorArt)BuiltinArt.Arrow() : BitmapArt.FromPng(Convert.FromBase64String(Image));
@@ -210,7 +237,8 @@ namespace WaveCursor
                 shape.Image = Convert.ToBase64String(CursorRenderer.ToPng(pixels));
             }
             shape.Corner = !skin.Centered;
-            shape.X = shape.Y = skin.Centered ? .5 : 0;
+            shape.X = shape.Y = 0;
+            if (skin.Centered) shape.Centre();
             shape.Tail = null;
             if (skin.Trail != null)
             {

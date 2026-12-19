@@ -96,7 +96,7 @@ namespace WaveCursor
                 app.SyncTrail();
             };
             point.PointSet += (s, e) => { Draft.X = point.PointX; Draft.Y = point.PointY; Draft.Corner = false; Changed(); };
-            point.Centred += (s, e) => { Draft.X = Draft.Y = .5; Draft.Corner = false; Changed(); };
+            point.Centred += (s, e) => { Draft.Centre(); Changed(); };
             test.Click += (s, e) => { HideError(); app.Test(Draft); };
             keep.Click += (s, e) => app.Session.Keep();
             restore.Click += (s, e) => app.Session.Restore();
@@ -320,7 +320,8 @@ namespace WaveCursor
         {
             if (anchor.SelectedIndex == 2) return;
             Draft.Corner = anchor.SelectedIndex == 1;
-            Draft.X = Draft.Y = Draft.Corner ? 0 : .5;
+            if (Draft.Corner) Draft.X = Draft.Y = 0;
+            else Draft.Centre();
             if (Draft.Corner && Draft.Image == null) { Draft.X = BuiltinArt.ArrowX; Draft.Y = BuiltinArt.ArrowY; }
             Changed();
         }
@@ -331,7 +332,7 @@ namespace WaveCursor
             if (app.Session.Running && !Draft.SameShape(app.Session.Shape)) app.Session.Restore();
             nameLabel.Text = Draft.Name;
             sizeValue.Text = (Draft.Size / 64.0).ToString("0.##") + "× · " + Draft.Size + " px";
-            anchor.SelectedIndex = Draft.Corner ? 1 : Draft.X == .5 && Draft.Y == .5 ? 0 : 2;
+            anchor.SelectedIndex = Draft.Corner ? 1 : Draft.IsCentred() ? 0 : 2;
             point.PointX = Draft.X;
             point.PointY = Draft.Y;
             tryArea.CursorSize = Draft.Size;
