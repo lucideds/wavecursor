@@ -4,15 +4,16 @@ A small Windows tray app that swaps the Windows pointer for a cursor from an osu
 
 It's the system-cursor feature of osu!wave, split out on its own with no music player attached.
 
-- Changes the **arrow** and **link** (hand) pointers in every app. Set **Pointers** to **All pointers** to use it for every other pointer too: typing (I-beam), busy, working in background, resize, move, unavailable, crosshair, help, pin and person. **All except text** does the same but keeps the Windows text cursor, so you can still see where you type.
+- Changes the **arrow** and **link** (hand) pointers in every app. Under App settings, set **Pointers** to **All pointers** to use it for every other pointer too: typing (I-beam), busy, working in background, resize, move, unavailable, crosshair, help, pin and person. **All except text** does the same but keeps the Windows text cursor, so you can still see where you type.
 - Reads osu!stable skin folders, `.osk` files and single PNGs.
 - Cursor size 16–128 px. The hotspot can be the corner, the centre or a point you click.
 - Optional trail: the skin's `cursortrail.png`, plain dots or a smooth ribbon, with adjustable length (50–600 ms, osu!wave's is 145), width (25–300%), opacity and fade.
 - **Customise** menu in the settings window:
   - **Look:** hue, saturation, brightness, opacity, a dark or light outline or a drop shadow, mirroring for left-handed use, and a colour cycle (an animated cursor that goes round the colour wheel every 1–20 s). The skin's own image is kept, so every setting can go back to normal; double-click a slider to reset it.
-  - **Trail:** style, colour (match the cursor, pick a hue, or rainbow), length, width, opacity and fade, plus a **click effect**: a ring or pulse where you click, in the cursor's own colour, the trail's, or one you pick. These all change live, without a new trial.
-  - **More:** which pointers change, and **saved cursors** (up to 24, also in the tray menu).
-- **App settings** (the gear next to close): **Launch at startup**, **Apply cursor at startup**, and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
+  - **Trail:** style, colour (match the cursor, pick a hue, or rainbow), length, width, opacity and fade. These change live, without a new trial.
+  - **Effects:** a **click effect**, a ring or pulse where you click, in the cursor's own colour, the trail's, or one you pick. Also live.
+- **Saved cursors** (the floppy disk next to the gear): save the current cursor under a name, load or delete one. Up to 24, also in the tray menu.
+- **App settings** (the gear next to close): which **pointers** to replace, **Launch at startup**, **Apply cursor at startup**, and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
 - **Trial first:** a new cursor goes back to your old one after 15 seconds unless you click **Keep**. A broken or invisible cursor can't lock you out.
 - The settings window is osu!wave's own cursor editor (same markup, CSS and Manrope font), shown with the Microsoft Edge WebView2 runtime that comes with Windows 11. On a PC without WebView2 a simpler built-in window opens instead.
 - No installer, nothing else to download (it uses .NET Framework 4.8, which ships with Windows 10 and 11), no telemetry, and no network access unless you turn on update checks.

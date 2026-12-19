@@ -10,7 +10,9 @@
 
   // src/icons.js
   // gear: Feather "settings" (MIT).
+  // save: Feather "save" (MIT), a floppy disk.
   const shapes={close:'M6 6L18 18M6 18L18 6',
+    save:'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8',
     gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',folder:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM3 10H21',back:'M15 5l-7 7 7 7'}
   document.querySelectorAll('[data-icon]').forEach(el=>{
     el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" data-shape="'+el.dataset.icon+'"><path d="'+shapes[el.dataset.icon]+'"/></svg>')
@@ -612,8 +614,10 @@
   // Apply starts the 15 second check; Keep (with a countdown) confirms it; Revert puts Windows' pointers back.
   let countdown=0
   // The Apply/Keep footer belongs to the cursor; on the app Settings screen it shows only while Keep is needed.
+  // On Settings it also shows once Pointers is changed there, since that needs Apply.
+  let pointersChanged=false
   function syncActions(){
-    document.querySelector('.cursorActions').hidden=view==='settings'&&status!=='trial'&&status!=='error'
+    document.querySelector('.cursorActions').hidden=view==='settings'&&!pointersChanged&&status!=='trial'&&status!=='error'
   }
   function update(next,text){
     status=next
@@ -761,6 +765,8 @@
   byId('cursorPointers').onchange=e=>{
     draft.allPointers=e.target.value!=='two'
     draft.keepText=e.target.value==='most'
+    pointersChanged=true
+    syncActions()
     drawEditor()
     report()
   }
@@ -805,24 +811,31 @@
 
   // ------------------------------------------------------------ Customise menu
   // Three screens: main, Customise and app Settings. Back (and Esc) returns to the one Settings was opened from.
+  // Screens: main and Customise, plus Saved cursors and app Settings, which open from the title bar over
+  // either of those; Back (and Esc) returns to the screen they were opened from.
   let view='main',returnTo='main'
+  const onTop=v=>v==='settings'||v==='saved'
   function show(next){
-    if(next==='settings'&&view!=='settings')returnTo=view
+    if(onTop(next)&&!onTop(view))returnTo=view
+    if(next==='settings'&&view!=='settings')pointersChanged=false
     view=next
     byId('cursorTop').hidden=byId('cursorMain').hidden=view!=='main'
     byId('cursorCustom').hidden=view!=='custom'
+    byId('cursorSavedView').hidden=view!=='saved'
     byId('cursorSettings').hidden=view!=='settings'
     document.querySelector('.cursorStage').hidden=view==='settings'
     byId('cursorBack').hidden=view==='main'
-    byId('cursorHeading').textContent={main:'wave cursor',custom:'Customise',settings:'Settings'}[view]
+    byId('cursorHeading').textContent={main:'wave cursor',custom:'Customise',saved:'Saved cursors',settings:'Settings'}[view]
     byId('cursorGear').setAttribute('aria-pressed',view==='settings')
+    byId('cursorSavedButton').setAttribute('aria-pressed',view==='saved')
     syncActions()
-    ;(view==='custom'?document.querySelector('[role=tab][aria-selected=true]'):view==='settings'?byId('cursorStartup'):byId('cursorCustomise')).focus()
+    ;({custom:document.querySelector('[role=tab][aria-selected=true]'),saved:byId('cursorSaved'),settings:byId('cursorPointers')}[view]||byId('cursorCustomise')).focus()
   }
-  function back(){show(view==='settings'?returnTo:'main')}
+  function back(){show(onTop(view)?returnTo:'main')}
   byId('cursorCustomise').onclick=()=>show('custom')
   byId('cursorBack').onclick=back
   byId('cursorGear').onclick=()=>view==='settings'?back():show('settings')
+  byId('cursorSavedButton').onclick=()=>view==='saved'?back():show('saved')
   const tabs=[...document.querySelectorAll('[role=tab]')]
   function showTab(tab){
     for(const t of tabs){

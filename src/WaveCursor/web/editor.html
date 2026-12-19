@@ -9,6 +9,7 @@
 </head>
 <body>
 <dialog id="cursorEditor" open>
+  <button class="exit" id="cursorSavedButton" data-icon="save" title="Saved cursors" aria-pressed="false"></button>
   <button class="exit" id="cursorGear" data-icon="gear" title="App settings" aria-pressed="false"></button>
   <button class="exit" id="cursorClose" data-icon="close" title="Close"></button>
   <div class="cursorTitle">
@@ -52,7 +53,7 @@
     <div class="cursorTabs" role="tablist">
       <button role="tab" data-tab="look" aria-selected="true">Look</button>
       <button role="tab" data-tab="trail" aria-selected="false">Trail</button>
-      <button role="tab" data-tab="more" aria-selected="false">More</button>
+      <button role="tab" data-tab="effects" aria-selected="false">Effects</button>
     </div>
 
     <section data-pane="look" role="tabpanel">
@@ -100,6 +101,10 @@
           <option value="3">Quick</option>
         </select>
       </label>
+      <p>Trail changes show at once, without a new trial. The trail pauses in battery saver.</p>
+    </section>
+
+    <section data-pane="effects" role="tabpanel" hidden>
       <label class="cursorRow">Click effect
         <select id="cursorClick" data-key="click">
           <option value="0">Off</option>
@@ -117,19 +122,12 @@
       <label class="cursorRow" id="cursorClickRgbRow">Custom colour
         <span class="cursorSwatch"><input type="color" id="cursorClickRgb"><output id="cursorClickRgbValue" for="cursorClickRgb"></output></span>
       </label>
-      <p>Trail and click effect changes show at once, without a new trial. Both pause in battery saver.</p>
+      <p>Effects show at once, without a new trial. They pause in battery saver.</p>
     </section>
+  </div>
 
-    <section data-pane="more" role="tabpanel" hidden>
-      <label class="cursorRow">Pointers
-        <select id="cursorPointers">
-          <option value="two">Arrow and link</option>
-          <option value="most">All except text</option>
-          <option value="all">All pointers</option>
-        </select>
-      </label>
-      <p id="cursorPointersHint"></p>
-      <h3>Saved cursors</h3>
+  <!-- Saved cursors: the current cursor can be saved under a name and loaded again later. -->
+  <div id="cursorSavedView" class="cursorPanel" hidden>
       <div class="cursorRow">
         <select id="cursorSaved" aria-label="Saved cursors"></select>
         <button id="cursorLoad">Load</button>
@@ -140,11 +138,19 @@
         <button class="pink" id="cursorSave">Save</button>
       </div>
       <p id="cursorSavedHint">Saved cursors are also in the tray menu.</p>
-    </section>
   </div>
 
   <!-- App settings: how wave cursor itself runs, not how the cursor looks. -->
   <div id="cursorSettings" class="cursorPanel" hidden>
+    <h3>Pointers</h3>
+    <label class="cursorRow">Replace
+      <select id="cursorPointers">
+        <option value="two">Arrow and link</option>
+        <option value="most">All except text</option>
+        <option value="all">All pointers</option>
+      </select>
+    </label>
+    <p id="cursorPointersHint"></p>
     <h3>Startup</h3>
     <label class="cursorRow" id="cursorStartupRow">Launch at startup<input type="checkbox" id="cursorStartup"></label>
     <label class="cursorRow" id="cursorStartupApplyRow" hidden>Apply cursor at startup<input type="checkbox" id="cursorStartupApply"></label>
