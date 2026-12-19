@@ -57,7 +57,8 @@ dialog[open]{animation:waveFade .17s ease-out}
 .wavePress{z-index:201}
 .wavePress i{display:block;position:absolute;background:center/contain no-repeat;scale:1.22;transition:scale .09s ease-out}
 .wavePress.released i{scale:1;transition:scale .14s ease-out}
-.wavePress.shrink i,.wavePress.shrink.released i{transition:none}
+/* Shrink while pressed eases in and out over 100 ms, like the helper (CursorSession.Shrink, EaseInOut). */
+.wavePress.shrink i,.wavePress.shrink.released i{transition:scale .1s cubic-bezier(.65,0,.35,1)}
 .wavePress.shrink i{scale:var(--press)}
 .wavePress.shrink.released i{scale:1}
 @starting-style{.wavePress i{scale:1}}

@@ -298,6 +298,16 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
+        public void ShrinkEasesInAndOut()
+        {
+            Assert.Equal(0, CursorSession.EaseInOut(0), 9);
+            Assert.Equal(.5, CursorSession.EaseInOut(.5), 9);
+            Assert.Equal(1, CursorSession.EaseInOut(1), 9);
+            Assert.True(CursorSession.EaseInOut(.1) < .1);   // slow start
+            Assert.True(CursorSession.EaseInOut(.9) > .9);   // slow finish
+        }
+
+        [Fact]
         public void ColourCycleIsAValidAnimatedCursor()
         {
             byte[] blob = CursorResource.Build(Square(32), 3, 4);

@@ -43,11 +43,14 @@ namespace WaveCursor
             readonly string animated;
             IntPtr replacement, saved;
             bool applied;
-            // While a button is held the pointer can be swapped for a shrunk copy, then back.
-            byte[] shrunk;
-            string shrunkFile;
-            int shrunkPercent;
-            public bool Pressed { get; private set; }
+            // While a button is held the pointer steps through shrunk copies (Steps of them, the last at the
+            // chosen size), then back. Each step is built once per size and kept until the size changes.
+            public const int Steps = 8;
+            readonly byte[][] steps = new byte[Steps + 1][];
+            readonly string[] stepFiles = new string[Steps + 1];
+            int stepsPercent;
+            /// <summary>The step on screen: 0 is the full-size pointer, Steps the shrunk one.</summary>
+            public int Step { get; private set; }
             public readonly int Size;
             public IntPtr Shared { get { return LoadCursorW(IntPtr.Zero, (IntPtr)id); } }
             /// <summary>Reads one base64 RT_CURSOR line and checks its exact shape.</summary>
@@ -81,27 +84,46 @@ namespace WaveCursor
                 return file != null ? LoadImageW(IntPtr.Zero, file, 2, 0, 0, 0x10) :
                     CreateIconFromResourceEx(blob, (uint)blob.Length, false, 0x30000, n, n, 0);
             }
-            /// <summary>Builds the shrunk copy (and its animated file) without showing it; check mode uses this.</summary>
+            /// <summary>The size of step k of Steps on the way down to percent, in even steps of size.</summary>
+            public static int StepPercent(int percent, int k)
+            {
+                return (int)Math.Floor(100 - (100 - percent) * (double)k / Steps + 0.5);
+            }
+            void Forget()
+            {
+                for (int k = 1; k <= Steps; k++)
+                {
+                    DeleteQuietly(stepFiles[k]);
+                    stepFiles[k] = null;
+                    steps[k] = null;
+                }
+            }
+            void Build(int percent, int k)
+            {
+                if (stepsPercent != percent) { Forget(); stepsPercent = percent; }
+                if (steps[k] != null) return;
+                steps[k] = CursorResource.Shrunk(data, StepPercent(percent, k));
+                stepFiles[k] = cycle != 0 ? AnimatedFile(steps[k], cycle) : null;
+            }
+            /// <summary>Builds every shrunk step (and its animated file) without showing it; check mode uses this.</summary>
             public void PrepareShrunk(int percent)
             {
-                if (shrunk != null && shrunkPercent == percent) return;
-                shrunk = CursorResource.Shrunk(data, percent);
-                shrunkPercent = percent;
-                DeleteQuietly(shrunkFile);
-                shrunkFile = cycle != 0 ? AnimatedFile(shrunk, cycle) : null;
+                for (int k = 1; k <= Steps; k++) Build(percent, k);
             }
-            /// <summary>Shows the shrunk copy in this role. False if Windows refused it.</summary>
-            public bool Press(int percent)
+            /// <summary>Shows step k (0 = full size) of the way down to percent. False if Windows refused it.</summary>
+            public bool ShowStep(int percent, int k)
             {
-                if (!applied || Pressed) return true;
-                PrepareShrunk(percent);
-                return Pressed = Swap(Load(shrunk, shrunkFile));
-            }
-            public bool Release()
-            {
-                if (!applied || !Pressed) return true;
-                Pressed = false;
-                return Swap(Load(data, animated));
+                if (!applied || (k == Step && (k == 0 || stepsPercent == percent))) return true;
+                IntPtr handle;
+                if (k == 0) handle = Load(data, animated);
+                else
+                {
+                    Build(percent, k);
+                    handle = Load(steps[k], stepFiles[k]);
+                }
+                if (!Swap(handle)) return false;
+                Step = k;
+                return true;
             }
             bool Swap(IntPtr handle)
             {
@@ -132,8 +154,7 @@ namespace WaveCursor
             }
             public void Dispose()
             {
-                DeleteQuietly(shrunkFile);
-                shrunkFile = null;
+                Forget();
                 if (replacement != IntPtr.Zero) DestroyCursor(replacement);
                 if (applied)
                 {
@@ -314,8 +335,8 @@ namespace WaveCursor
                     else trail.Suspend();
                     if (!check && tuned.Shrink != TrailTune.ShrinkOff)
                     {
-                        Shrink(pointers, ours, tuned);
-                        delay = remaining == Timeout.Infinite ? 16 : Math.Min(remaining, 16);
+                        int frame = Shrink(pointers, ours, tuned, clock.ElapsedMilliseconds) ? 8 : 16;
+                        delay = delay == Timeout.Infinite ? frame : Math.Min(delay, frame);
                     }
                     else ReleaseAll(pointers, ours);
                     changed.WaitOne(delay);
@@ -328,27 +349,49 @@ namespace WaveCursor
         struct CursorInfo { public int size, flags; public IntPtr cursor; public System.Drawing.Point position; }
         [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
 
-        /// <summary>
-        /// While a button is held, the pointer on screen (if it is one of ours) becomes its shrunk copy. A pointer that
-        /// changes during the press (arrow to link) shrinks too; letting go puts every one back.
-        /// </summary>
-        static void Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned)
+        // How far into the shrink the pointer is (0 full size, 1 shrunk), and when that was worked out.
+        static double pressing;
+        static long pressedAt;
+        /// <summary>How long the pointer takes to shrink, and to grow back (ms).</summary>
+        public const int ShrinkTime = 100;
+
+        /// <summary>Ease in and out (cubic), the same curve as the page's cubic-bezier(.65,0,.35,1).</summary>
+        internal static double EaseInOut(double t)
         {
-            if (!CursorTrail.ButtonDown(tuned.Buttons)) { ReleaseAll(pointers, ours); return; }
+            return t < .5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+        }
+
+        /// <summary>
+        /// While a button is held, the pointer on screen (if it is one of ours) shrinks around its click point over
+        /// ShrinkTime ms, eased in and out; letting go grows it back the same way. A pointer that changes during the
+        /// press (arrow to link) follows along, and every one is back to full size once the press has run out.
+        /// True while it is still moving.
+        /// </summary>
+        static bool Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, long now)
+        {
+            bool down = CursorTrail.ButtonDown(tuned.Buttons);
+            double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / ShrinkTime;
+            pressedAt = now;
+            pressing = Math.Max(0, Math.Min(1, pressing + (down ? dt : -dt)));
+            int step = (int)Math.Floor(EaseInOut(pressing) * Pointer.Steps + 0.5);
             var info = new CursorInfo { size = Marshal.SizeOf(typeof(CursorInfo)) };
-            if (!GetCursorInfo(ref info) || info.flags != 1) return;
-            int i = Array.IndexOf(ours, info.cursor);
-            if (i < 0 || pointers[i].Pressed) return;
-            pointers[i].Press(tuned.Shrink);
-            ours[i] = pointers[i].Shared; // in case Windows hands out a new shared handle
+            int visible = GetCursorInfo(ref info) && info.flags == 1 ? Array.IndexOf(ours, info.cursor) : -1;
+            for (int i = 0; i < pointers.Count; i++)
+            {
+                // Only the pointer on screen starts shrinking; one already shrunk keeps following the press.
+                if (pointers[i].Step == 0 && (i != visible || !down)) continue;
+                if (pointers[i].ShowStep(tuned.Shrink, step)) ours[i] = pointers[i].Shared; // in case Windows hands out a new shared handle
+            }
+            return down ? pressing < 1 : pressing > 0;
         }
 
         static void ReleaseAll(List<Pointer> pointers, IntPtr[] ours)
         {
+            pressing = 0;
             for (int i = 0; i < pointers.Count; i++)
-                if (pointers[i].Pressed)
+                if (pointers[i].Step != 0)
                 {
-                    pointers[i].Release();
+                    pointers[i].ShowStep(0, 0);
                     ours[i] = pointers[i].Shared;
                 }
         }

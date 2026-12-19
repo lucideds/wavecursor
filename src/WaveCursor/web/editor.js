@@ -423,7 +423,7 @@
     if(!frame)frame=requestAnimationFrame(drawTrail)
   }
   // The click effect, as the helper draws it (PaintRipples in CursorTrail): a ring, pulse, burst or double ring
-  // that grows and fades over the effect's length. t runs 0..1; s is the cursor size times the effect size.
+  // that grows out of the click point and fades over the effect's length. t runs 0..1; s is the cursor size times the effect size.
   function clickColour(s){
     return s.clickColour===2?hex(s.clickRgb):s.clickColour===1?tint(trailHue(s)):hex(s.mainColour==null?0xff80ab:s.mainColour)
   }
@@ -432,9 +432,9 @@
     const ring=(r,a)=>{if(a<=0)return;ctx.globalAlpha=Math.min(1,a);ctx.lineWidth=stroke;ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.stroke()}
     if(kind===2){
       ctx.globalAlpha=Math.max(0,(1-t)*.45*strength)
-      ctx.beginPath();ctx.arc(0,0,s*(.2+.6*ease(t)),0,2*Math.PI);ctx.fill()
+      ctx.beginPath();ctx.arc(0,0,s*.8*ease(t),0,2*Math.PI);ctx.fill()
     }else if(kind===3){
-      const e=ease(t),inner=s*(.1+.6*e),outer=s*(.4+.3*e)
+      const e=ease(t),inner=s*.7*e,outer=s*(.3+.4*e)
       ctx.globalAlpha=Math.max(0,(1-t)*.9*strength)
       ctx.lineWidth=stroke*(1-.5*t)
       ctx.lineCap='round'
@@ -445,8 +445,8 @@
       }
       ctx.stroke()
     }else{
-      ring(s*(.2+.6*ease(t)),(1-t)*.9*strength)
-      if(kind===4&&t>.25){const u=(t-.25)/.75;ring(s*.65*(.2+.6*ease(u)),(1-u)*.9*strength)}
+      ring(s*.8*ease(t),(1-t)*.9*strength)
+      if(kind===4&&t>.25){const u=(t-.25)/.75;ring(s*.65*.8*ease(u),(1-u)*.9*strength)}
     }
     ctx.globalAlpha=1
   }

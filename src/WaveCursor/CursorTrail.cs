@@ -239,7 +239,8 @@ sealed class CursorTrail : IDisposable {
             previous=s;
         }
     }
-    // The same curves as clickFrame in editor.js: t runs 0..1 over the effect's length, eased out.
+    // The same curves as clickFrame in editor.js: t runs 0..1 over the effect's length, eased out, and every
+    // effect grows out of the click point.
     void PaintRipples(long now,Point pos) {
         if (ripples.Count==0) return;
         paint.SmoothingMode = SmoothingMode.AntiAlias;
@@ -250,12 +251,12 @@ sealed class CursorTrail : IDisposable {
             float cx = r.point.X-pos.X, cy = r.point.Y-pos.Y;
             switch (tune.Click) {
             case TrailTune.ClickPulse:
-                Disc(cx,cy,scale*(.2+.6*Ease(t)),Alpha(colour,(1-t)*.45*strength));
+                Disc(cx,cy,scale*.8*Ease(t),Alpha(colour,(1-t)*.45*strength));
                 break;
             case TrailTune.ClickBurst:
                 // Eight short sparks fly out from the click point and fade.
                 using (Pen pen = new Pen(Alpha(colour,(1-t)*.9*strength),(float)(stroke*(1-.5*t))) { StartCap=LineCap.Round, EndCap=LineCap.Round }) {
-                    double e = Ease(t), inner = scale*(.1+.6*e), outer = scale*(.4+.3*e);
+                    double e = Ease(t), inner = scale*.7*e, outer = scale*(.3+.4*e);
                     for (int i=0;i<8;i++) {
                         double a = i*Math.PI/4, ux = Math.Cos(a), uy = Math.Sin(a);
                         paint.DrawLine(pen,(float)(cx+ux*inner),(float)(cy+uy*inner),(float)(cx+ux*outer),(float)(cy+uy*outer));
@@ -264,14 +265,14 @@ sealed class CursorTrail : IDisposable {
                 break;
             case TrailTune.ClickDouble:
                 // A second, smaller ring follows the first a quarter of the way in.
-                Ring(cx,cy,scale*(.2+.6*Ease(t)),stroke,Alpha(colour,(1-t)*.9*strength));
+                Ring(cx,cy,scale*.8*Ease(t),stroke,Alpha(colour,(1-t)*.9*strength));
                 if (t>.25) {
                     double u = (t-.25)/.75;
-                    Ring(cx,cy,scale*.65*(.2+.6*Ease(u)),stroke,Alpha(colour,(1-u)*.9*strength));
+                    Ring(cx,cy,scale*.65*.8*Ease(u),stroke,Alpha(colour,(1-u)*.9*strength));
                 }
                 break;
             default:
-                Ring(cx,cy,scale*(.2+.6*Ease(t)),stroke,Alpha(colour,(1-t)*.9*strength));
+                Ring(cx,cy,scale*.8*Ease(t),stroke,Alpha(colour,(1-t)*.9*strength));
                 break;
             }
         }
@@ -279,12 +280,12 @@ sealed class CursorTrail : IDisposable {
     static double Ease(double t) { return 1-(1-t)*(1-t); }
     static Color Alpha(Color c,double a) { return Color.FromArgb((int)Math.Round(255*Math.Max(0,Math.Min(1,a))),c); }
     void Ring(float cx,float cy,double radius,double stroke,Color colour) {
-        if (colour.A==0) return;
+        if (colour.A==0 || radius<=0) return;
         float r = (float)radius;
         using (Pen pen = new Pen(colour,(float)stroke)) paint.DrawEllipse(pen,cx-r,cy-r,2*r,2*r);
     }
     void Disc(float cx,float cy,double radius,Color colour) {
-        if (colour.A==0) return;
+        if (colour.A==0 || radius<=0) return;
         float r = (float)radius;
         using (Brush brush = new SolidBrush(colour)) paint.FillEllipse(brush,cx-r,cy-r,2*r,2*r);
     }
