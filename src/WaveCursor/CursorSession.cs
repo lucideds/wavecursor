@@ -3,6 +3,7 @@
 // Temporary arrow and link pointers. EOF, including a crash of the UI process, ends the session.
 // Never change the registry or install input hooks.
 using System;
+using System.Drawing;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -137,7 +138,15 @@ namespace WaveCursor
             uint owner = uint.Parse(Console.ReadLine());
             byte[] arrowData = Pointer.ReadBlob(), handData = Pointer.ReadBlob();
             string tail = Console.ReadLine();
-            byte[] texture = tail == "dot" ? null : Convert.FromBase64String(tail);
+            // "dot", or "dot rrggbb" for a hue-shifted dot colour.
+            bool dots = tail == "dot" || tail.StartsWith("dot ", StringComparison.Ordinal);
+            Color dotColor = CursorRenderer.DotColor;
+            if (dots && tail.Length > 4)
+            {
+                if (tail.Length != 10) throw new ArgumentException("dot");
+                dotColor = Color.FromArgb(int.Parse(tail.Substring(4), System.Globalization.NumberStyles.AllowHexSpecifier) | unchecked((int)0xFF000000));
+            }
+            byte[] texture = dots ? null : Convert.FromBase64String(tail);
             if (texture != null && texture.Length != 64 * 64 * 4) throw new ArgumentException();
             enabled = Console.ReadLine() == "trail";
             ParseTune(Console.ReadLine());
@@ -160,7 +169,7 @@ namespace WaveCursor
                 }
                 if (!check)
                     foreach (Pointer p in pointers) p.Apply();
-                Run(check, owner, arrow.Size, texture, pointers.Select(p => p.Shared).ToArray());
+                Run(check, owner, arrow.Size, texture, dotColor, pointers.Select(p => p.Shared).ToArray());
             }
             finally
             {
@@ -174,10 +183,10 @@ namespace WaveCursor
             }
         }
 
-        static void Run(bool check, uint owner, int size, byte[] texture, IntPtr[] ours)
+        static void Run(bool check, uint owner, int size, byte[] texture, Color dotColor, IntPtr[] ours)
         {
             Stopwatch clock = Stopwatch.StartNew();
-            using (CursorTrail trail = new CursorTrail(owner, ours, size, texture))
+            using (CursorTrail trail = new CursorTrail(owner, ours, size, texture, dotColor))
             {
                 trail.Tune(life, widthPercent);
                 if (check) trail.Verify();

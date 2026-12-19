@@ -34,7 +34,29 @@
     await img.decode()
     return img
   }
-  function render(img,size,middle){
+  // Rotates the hue of straight-alpha RGBA pixels, keeping HSL saturation and lightness.
+  // Same maths as CursorRenderer.ShiftHue in the app, so the preview matches Windows.
+  function rotate(r,g,b,deg){
+    r/=255;g/=255;b/=255
+    const max=Math.max(r,g,b),min=Math.min(r,g,b),l=(max+min)/2,c=max-min
+    if(!c)return null
+    let h=max===r?(g-b)/c%6:max===g?(b-r)/c+2:(r-g)/c+4
+    h=((h*60+deg)%360+360)%360
+    const x=c*(1-Math.abs(h/60%2-1)),m=l-c/2
+    const [r1,g1,b1]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x]
+    const byte=v=>Math.max(0,Math.min(255,Math.round(v*255)))
+    return [byte(r1+m),byte(g1+m),byte(b1+m)]
+  }
+  function shiftHue(data,deg){
+    if(!(deg%360))return
+    for(let i=0;i<data.length;i+=4){
+      if(!data[i+3])continue
+      const rgb=rotate(data[i],data[i+1],data[i+2],deg)
+      if(rgb){data[i]=rgb[0];data[i+1]=rgb[1];data[i+2]=rgb[2]}
+    }
+  }
+  const dotColor=deg=>{const rgb=rotate(255,128,171,deg);return 'rgb('+rgb.join(',')+')'}
+  function render(img,size,middle,hue){
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=size
     const ctx=canvas.getContext('2d')
@@ -45,10 +67,11 @@
     }
     draw(img,ratio)
     if(middle)draw(middle.img,ratio*middle.ratio)
-    const pixels=ctx.getImageData(0,0,size,size).data
+    const image=ctx.getImageData(0,0,size,size),pixels=image.data
     let visible=0
     for(let i=3;i<pixels.length;i+=4)if(pixels[i]>40)visible++
     if(visible<3)throw Error('Invisible cursor')
+    if(hue){shiftHue(pixels,hue);ctx.putImageData(image,0,0)}
     return canvas.toDataURL()
   }
   const builtin=load('assets/cursor.svg')
@@ -128,7 +151,7 @@
     place(canvas,left-head.x,top-head.y)
     const ctx=canvas.getContext('2d')
     ctx.clearRect(0,0,canvas.width,canvas.height)
-    ctx.fillStyle='#ff80ab'
+    ctx.fillStyle=dotColor(trailState.hue||0)
     let previous=path[0]
     for(const p of path){
       const dx=p.x-previous.x,dy=p.y-previous.y
@@ -163,6 +186,12 @@
       if(state.tail){
         texture=new Image()
         texture.src=state.tail
+        if(state.hue)texture.decode().then(()=>{
+          if(trailState!==state)return
+          const shifted=new Image()
+          shifted.src=render(texture,64,null,state.hue)
+          texture=shifted
+        }).catch(()=>{})
       }
     }
     const samples=e.getCoalescedEvents&&e.getCoalescedEvents()
@@ -248,7 +277,7 @@
   let draft,bitmap,revision=0,status='off'
 
   function report(){
-    send('change',{size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,trail:draft.trail,trailLength:draft.trailLength,trailWidth:draft.trailWidth,allPointers:!!draft.allPointers})
+    send('change',{size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,trail:draft.trail,trailLength:draft.trailLength,trailWidth:draft.trailWidth,allPointers:!!draft.allPointers,hue:draft.hue||0})
   }
   function draw(){
     byId('cursorName').textContent=draft.name
@@ -256,7 +285,8 @@
     byId('cursorSize').style.setProperty('--progress',(draft.size-16)/112*100+'%')
     byId('cursorTrail').checked=draft.trail
     for(const [id,value,text,min,max] of [['cursorTrailLength',draft.trailLength,draft.trailLength+' ms',50,600],
-                                          ['cursorTrailWidth',draft.trailWidth,draft.trailWidth+'%',25,300]]){
+                                          ['cursorTrailWidth',draft.trailWidth,draft.trailWidth+'%',25,300],
+                                          ['cursorHue',draft.hue||0,(draft.hue>0?'+':'')+(draft.hue||0)+'°',-180,180]]){
       byId(id).value=value
       byId(id).style.setProperty('--progress',(value-min)/(max-min)*100+'%')
       byId(id+'Value').textContent=text
@@ -265,10 +295,10 @@
     byId('cursorAll').checked=!!draft.allPointers
     byId('cursorValue').textContent=Number((draft.size/64).toFixed(2))+'× · '+draft.size+' px'
     byId('cursorAnchor').value=draft.corner?'corner':draft.x===.5&&draft.y===.5?'center':'manual'
-    point.querySelector('img').src=render(bitmap,96)
+    point.querySelector('img').src=render(bitmap,96,null,draft.hue)
     target.style.left=draft.x*100+'%'
     target.style.top=draft.y*100+'%'
-    draft.preview=render(bitmap,draft.size)
+    draft.preview=render(bitmap,draft.size,null,draft.hue)
     ghost.src=draft.preview
     if(lastTry)showGhost(lastTry)
   }
@@ -340,6 +370,9 @@
   byId('cursorSize').oninput=e=>{draft.size=e.target.valueAsNumber;draw();report()}
   byId('cursorTrail').onchange=e=>{draft.trail=e.target.checked;clearTrail();draw();report()}
   byId('cursorTrailLength').oninput=e=>{draft.trailLength=e.target.valueAsNumber;draw();report()}
+  byId('cursorHue').oninput=e=>{draft.hue=e.target.valueAsNumber;clearTrail();draw();report()}
+  // Double-click the hue slider to go back to the skin's own colours.
+  byId('cursorHue').ondblclick=()=>{draft.hue=0;clearTrail();draw();report()}
   byId('cursorTrailWidth').oninput=e=>{draft.trailWidth=e.target.valueAsNumber;clearTrail();draw();report()}
   byId('cursorAnchor').onchange=e=>{
     draft.corner=e.target.value==='corner'

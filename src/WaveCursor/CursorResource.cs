@@ -61,6 +61,7 @@ namespace WaveCursor
         public int TrailLength = CursorTrail.DefaultLife;  // ms
         public int TrailWidth = CursorTrail.DefaultWidth;  // % of osu!wave's width
         public bool AllPointers;  // also give the arrow image to every other pointer role
+        public System.Drawing.Color DotColor = CursorRenderer.DotColor;  // colour of the plain-dot trail
 
         public string TuneLine { get { return TrailLength + " " + TrailWidth; } }
 
@@ -79,7 +80,7 @@ namespace WaveCursor
             text.Append(owner).Append('\n')
                 .Append(arrow).Append('\n')
                 .Append(hand).Append('\n')
-                .Append(Tail == null ? "dot" : Convert.ToBase64String(Tail)).Append('\n')
+                .Append(Tail == null ? "dot " + (DotColor.ToArgb() & 0xFFFFFF).ToString("x6") : Convert.ToBase64String(Tail)).Append('\n')
                 .Append(Trail ? "trail" : "plain").Append('\n')
                 .Append(TuneLine).Append('\n')
                 .Append(AllPointers ? "all" : "two").Append('\n');

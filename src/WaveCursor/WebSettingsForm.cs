@@ -245,6 +245,8 @@ namespace WaveCursor
             int length = Number(m, "trailLength", Draft.TrailLength), width = Number(m, "trailWidth", Draft.TrailWidth);
             if (length >= CursorTrail.MinLife && length <= CursorTrail.MaxLife) Draft.TrailLength = length;
             if (width >= CursorTrail.MinWidth && width <= CursorTrail.MaxWidth) Draft.TrailWidth = width;
+            int hue = Number(m, "hue", Draft.Hue);
+            if (hue >= CursorRenderer.MinHue && hue <= CursorRenderer.MaxHue) Draft.Hue = hue;
             EndChangedSession();
             app.SyncTrail();
             app.SaveTrailOf(Draft);
@@ -264,7 +266,7 @@ namespace WaveCursor
                         { "name", Draft.Name }, { "size", Draft.Size }, { "x", Draft.X }, { "y", Draft.Y },
                         { "corner", Draft.Corner }, { "trail", Draft.Trail },
                         { "trailLength", Draft.TrailLength }, { "trailWidth", Draft.TrailWidth },
-                        { "allPointers", Draft.AllPointers },
+                        { "allPointers", Draft.AllPointers }, { "hue", Draft.Hue },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
                         { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
                     } },

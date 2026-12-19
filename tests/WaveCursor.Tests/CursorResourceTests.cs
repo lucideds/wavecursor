@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Drawing;
 using System.IO;
 using Xunit;
@@ -49,6 +50,23 @@ namespace WaveCursor.Tests
         }
     }
 
+    public class HueTests
+    {
+        [Fact]
+        public void ShiftsColourKeepsGreyAndAlpha()
+        {
+            Assert.Equal(System.Drawing.Color.FromArgb(0, 255, 0).ToArgb(), CursorRenderer.ShiftHue(System.Drawing.Color.FromArgb(255, 0, 0), 120).ToArgb());
+            Assert.Equal(System.Drawing.Color.FromArgb(0, 0, 255).ToArgb(), CursorRenderer.ShiftHue(System.Drawing.Color.FromArgb(255, 0, 0), -120).ToArgb());
+            var pixels = new Pixels(16, new byte[16 * 16 * 4]);
+            for (int i = 0; i < pixels.Bgra.Length; i += 4) { pixels.Bgra[i] = 0; pixels.Bgra[i + 1] = 0; pixels.Bgra[i + 2] = 255; pixels.Bgra[i + 3] = 200; }
+            pixels.Bgra[0] = pixels.Bgra[1] = pixels.Bgra[2] = 90; // grey pixel
+            Pixels shifted = CursorRenderer.ShiftHue(pixels, 120);
+            Assert.Equal(new byte[] { 90, 90, 90, 200 }, shifted.Bgra.Take(4).ToArray());
+            Assert.Equal(new byte[] { 0, 255, 0, 200 }, shifted.Bgra.Skip(4).Take(4).ToArray());
+            Assert.Same(pixels, CursorRenderer.ShiftHue(pixels, 0));
+        }
+    }
+
     // Ported from osu!wave tests/test.cjs ("Windows cursor session shares skin, hotspot and optional texture…").
     public class PayloadTests
     {
@@ -61,7 +79,7 @@ namespace WaveCursor.Tests
             string[] lines = payload.Serialize(4242).Split('\n');
             Assert.Equal("4242", lines[0]);
             Assert.Equal(lines[1], lines[2]);
-            Assert.Equal("dot", lines[3]);
+            Assert.Equal("dot ff80ab", lines[3]); // osu!wave's pink dots
             Assert.Equal("plain", lines[4]);
             Assert.Equal("145 100", lines[5]); // trail length (ms) and width (%)
             Assert.Equal("two", lines[6]);     // arrow and link only

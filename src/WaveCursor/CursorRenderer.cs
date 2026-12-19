@@ -42,14 +42,68 @@ namespace WaveCursor
         /// Renders a trail texture at 64×64. The helper loads it into a Format32bppPArgb bitmap,
         /// so these bytes are premultiplied.
         /// </summary>
-        public static byte[] RenderTail(CursorArt art)
+        public static byte[] RenderTail(CursorArt art, int hue = 0)
         {
             using (Bitmap bitmap = Draw(art, 64, null, 1, PixelFormat.Format32bppArgb))
             {
-                RequireVisible(Read(bitmap, PixelFormat.Format32bppArgb));
-                return Read(bitmap, PixelFormat.Format32bppPArgb).Bgra;
+                Pixels straight = Read(bitmap, PixelFormat.Format32bppArgb);
+                RequireVisible(straight);
+                if (hue == 0) return Read(bitmap, PixelFormat.Format32bppPArgb).Bgra;
+                using (Bitmap shifted = ToBitmap(ShiftHue(straight, hue)))
+                    return Read(shifted, PixelFormat.Format32bppPArgb).Bgra;
             }
         }
+
+        public const int MinHue = -180, MaxHue = 180;
+        /// <summary>osu!wave's dot trail colour, #ff80ab.</summary>
+        public static readonly Color DotColor = Color.FromArgb(255, 128, 171);
+
+        /// <summary>
+        /// Rotates the hue of straight-alpha pixels by <paramref name="degrees"/>, keeping saturation and
+        /// lightness (HSL). Same maths as shiftHue() in web/editor.js, so the preview matches.
+        /// </summary>
+        public static Pixels ShiftHue(Pixels pixels, int degrees)
+        {
+            if (degrees % 360 == 0) return pixels;
+            byte[] d = (byte[])pixels.Bgra.Clone();
+            for (int i = 0; i < d.Length; i += 4)
+            {
+                if (d[i + 3] == 0) continue;
+                byte r, g, b;
+                Rotate(d[i + 2], d[i + 1], d[i], degrees, out r, out g, out b);
+                d[i] = b; d[i + 1] = g; d[i + 2] = r;
+            }
+            return new Pixels(pixels.Size, d);
+        }
+
+        public static Color ShiftHue(Color color, int degrees)
+        {
+            byte r, g, b;
+            Rotate(color.R, color.G, color.B, degrees, out r, out g, out b);
+            return Color.FromArgb(color.A, r, g, b);
+        }
+
+        static void Rotate(byte red, byte green, byte blue, int degrees, out byte r, out byte g, out byte b)
+        {
+            double rf = red / 255.0, gf = green / 255.0, bf = blue / 255.0;
+            double max = Math.Max(rf, Math.Max(gf, bf)), min = Math.Min(rf, Math.Min(gf, bf));
+            double l = (max + min) / 2, c = max - min;
+            if (c == 0) { r = red; g = green; b = blue; return; } // grey has no hue
+            double h = max == rf ? (gf - bf) / c % 6 : max == gf ? (bf - rf) / c + 2 : (rf - gf) / c + 4;
+            h = ((h * 60 + degrees) % 360 + 360) % 360;
+            // HSL → RGB with the same chroma and lightness.
+            double x = c * (1 - Math.Abs(h / 60 % 2 - 1)), m = l - c / 2;
+            double r1, g1, b1;
+            if (h < 60) { r1 = c; g1 = x; b1 = 0; }
+            else if (h < 120) { r1 = x; g1 = c; b1 = 0; }
+            else if (h < 180) { r1 = 0; g1 = c; b1 = x; }
+            else if (h < 240) { r1 = 0; g1 = x; b1 = c; }
+            else if (h < 300) { r1 = x; g1 = 0; b1 = c; }
+            else { r1 = c; g1 = 0; b1 = x; }
+            r = Byte(r1 + m); g = Byte(g1 + m); b = Byte(b1 + m);
+        }
+
+        static byte Byte(double v) { return (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255))); }
 
         public static Bitmap Draw(CursorArt art, int size, CursorArt middle, double middleRatio, PixelFormat format)
         {

@@ -171,6 +171,9 @@ namespace WaveCursor.Tests
             AppSettings tuned = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":400,\"trailWidth\":200}}"));
             Assert.Equal(400, tuned.Applied.TrailLength);
             Assert.Equal(200, tuned.Applied.TrailWidth);
+            Assert.Equal(0, old.Applied.Hue);
+            Assert.Equal(-90, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":-90}}")).Applied.Hue);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":400}}")).Applied.Size);
         }
 
         [Fact]
@@ -222,6 +225,9 @@ namespace WaveCursor.Tests
             Assert.False(a.SameShape(b)); // which pointers change needs a new trial
             b.Size = 31;
             Assert.False(a.SameShape(b));
+            CursorShape c = a.Clone();
+            c.Hue = 60;
+            Assert.False(a.SameShape(c)); // a new colour needs a new trial
         }
     }
 }

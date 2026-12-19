@@ -49,6 +49,7 @@ sealed class CursorTrail : IDisposable {
     readonly uint owner;
     double width;
     readonly byte[] texture;
+    readonly Color dot;
     readonly Bitmap[] stamps = new Bitmap[32];
     NativeWindow window;
     bool visible;
@@ -57,8 +58,9 @@ sealed class CursorTrail : IDisposable {
     Bitmap surface;
     Graphics paint;
 
-    public CursorTrail(uint owner,IntPtr[] ours,int size,byte[] texture) {
+    public CursorTrail(uint owner,IntPtr[] ours,int size,byte[] texture,Color dot) {
         this.owner = owner;
+        this.dot = dot;
         this.ours = ours;
         this.texture = texture;
         this.size = size;
@@ -85,7 +87,7 @@ sealed class CursorTrail : IDisposable {
                 using (Graphics g = Graphics.FromImage(stamps[i])) {
                     if (texture == null) {
                         g.SmoothingMode = SmoothingMode.AntiAlias;
-                        using (Brush brush = new SolidBrush(Color.FromArgb((int)(255*alpha),255,128,171)))
+                        using (Brush brush = new SolidBrush(Color.FromArgb((int)(255*alpha),dot.R,dot.G,dot.B)))
                             g.FillEllipse(brush,0,0,n,n);
                     } else using (ImageAttributes options = new ImageAttributes()) {
                         options.SetColorMatrix(new ColorMatrix { Matrix33=alpha });

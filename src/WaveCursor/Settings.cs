@@ -27,6 +27,8 @@ namespace WaveCursor
         [DataMember(Name = "trailWidth", Order = 9)] public int TrailWidth = CursorTrail.DefaultWidth;
         /// <summary>Replace every Windows pointer role (text, busy, resize…), not just the arrow and link.</summary>
         [DataMember(Name = "allPointers", Order = 10)] public bool AllPointers;
+        /// <summary>Hue shift in degrees for the cursor, hand and trail. The stored images stay unshifted.</summary>
+        [DataMember(Name = "hue", Order = 11)] public int Hue;
 
         public static CursorShape Default() { return new CursorShape(); }
 
@@ -43,7 +45,7 @@ namespace WaveCursor
         public bool SameShape(CursorShape other)
         {
             return other != null && Image == other.Image && Tail == other.Tail && Size == other.Size && X == other.X && Y == other.Y &&
-                   AllPointers == other.AllPointers;
+                   AllPointers == other.AllPointers && Hue == other.Hue;
         }
 
         public bool IsValid()
@@ -51,6 +53,7 @@ namespace WaveCursor
             return Size >= 16 && Size <= 128 && Unit(X) && Unit(Y) && Name != null && Name.Length <= 260 &&
                    TrailLength >= CursorTrail.MinLife && TrailLength <= CursorTrail.MaxLife &&
                    TrailWidth >= CursorTrail.MinWidth && TrailWidth <= CursorTrail.MaxWidth &&
+                   Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
                    (Image == null || PngSize(Image) == 128) && (Tail == null || PngSize(Tail) == 64);
         }
 
@@ -74,17 +77,18 @@ namespace WaveCursor
         /// <summary>Renders the shape for the helper. Throws if the image is unusable.</summary>
         public CursorPayload ToPayload()
         {
-            var payload = new CursorPayload { Trail = Trail, TrailLength = TrailLength, TrailWidth = TrailWidth, AllPointers = AllPointers };
+            var payload = new CursorPayload { Trail = Trail, TrailLength = TrailLength, TrailWidth = TrailWidth, AllPointers = AllPointers,
+                                             DotColor = CursorRenderer.ShiftHue(CursorRenderer.DotColor, Hue) };
             using (CursorArt art = Art())
-                payload.Image = CursorRenderer.Render(art, Size);
+                payload.Image = CursorRenderer.ShiftHue(CursorRenderer.Render(art, Size), Hue);
             payload.X = CursorResource.Hotspot(Size, X);
             payload.Y = CursorResource.Hotspot(Size, Y);
             if (Image == null)
                 using (BuiltinArt target = BuiltinArt.Target())
-                    payload.Hand = CursorRenderer.Render(target, 26);
+                    payload.Hand = CursorRenderer.ShiftHue(CursorRenderer.Render(target, 26), Hue);
             if (Tail != null)
                 using (CursorArt tail = BitmapArt.FromPng(Convert.FromBase64String(Tail)))
-                    payload.Tail = CursorRenderer.RenderTail(tail);
+                    payload.Tail = CursorRenderer.RenderTail(tail, Hue);
             return payload;
         }
 

@@ -6,6 +6,7 @@ It's the system-cursor feature of osu!wave, split out on its own with no music p
 
 - Changes the **arrow** and **link** (hand) pointers in every app. Turn on **All pointers** to use it for every other pointer too: typing (I-beam), busy, working in background, resize, move, unavailable, crosshair, help, pin and person.
 - Reads osu!stable skin folders, `.osk` files and single PNGs.
+- Hue shift (−180° to +180°) recolours the cursor, link pointer and trail; the skin's own colours come back at 0 (double-click the slider).
 - Cursor size 16–128 px. The hotspot can be the corner, the centre or a point you click.
 - Optional trail: plain dots, or the skin's `cursortrail.png`, with adjustable length (50–600 ms, osu!wave's is 145) and width (25–300%). Both change live, without a new trial.
 - **Trial first:** a new cursor goes back to your old one after 15 seconds unless you click **Keep**. A broken or invisible cursor can't lock you out.
