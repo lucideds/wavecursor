@@ -133,3 +133,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 @keyframes cursorRipple{from{scale:.25;opacity:.9}to{scale:1;opacity:0}}
 .waveRipple.pulse i{animation-name:cursorRipplePulse}
 @keyframes cursorRipplePulse{from{scale:.25;opacity:.45}to{scale:1;opacity:0}}
+/* Slider values: click to type one (typeValue in editor.js). */
+#cursorEditor label output{cursor:text;border-radius:4px}
+#cursorEditor label output:hover{text-decoration:underline dotted;text-underline-offset:3px}
+.cursorValueEdit{width:62px;height:24px;margin-left:auto;padding:0 6px;border-radius:5px;background:var(--base);border:1px solid var(--pink)!important;
+  color:var(--pink)!important;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+#cursorMain .cursorValueEdit{width:100px}

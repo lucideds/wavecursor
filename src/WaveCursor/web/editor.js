@@ -612,6 +612,47 @@
     }
     else el.onchange=()=>set(key,Number(el.value))
   }
+  // Click a slider's value to type one: Enter or leaving the box sets it (kept in the slider's range), Esc cancels.
+  function typeValue(output,range,apply){
+    output.title='Click to type a value'
+    output.tabIndex=0
+    const edit=e=>{
+      e.preventDefault()      // not the label's own click, which would move focus to the slider
+      e.stopPropagation()
+      if(!draft||output.hidden)return
+      const box=document.createElement('input')
+      box.type='text'
+      box.inputMode='numeric'
+      box.className='cursorValueEdit'
+      box.value=range.dataset.key?draft[range.dataset.key]:draft.size  // exact, even off the slider's step
+      box.setAttribute('aria-label',output.parentElement.firstChild.textContent.trim()+' value')
+      output.hidden=true
+      output.after(box)
+      box.focus()
+      box.select()
+      let done=false
+      const finish=commit=>{
+        if(done)return
+        done=true
+        const n=Math.round(parseFloat(box.value.replace(',','.')))
+        box.remove()
+        output.hidden=false
+        if(commit&&Number.isFinite(n))apply(Math.min(Number(range.max),Math.max(Number(range.min),n)))
+        output.focus()
+      }
+      box.onkeydown=e=>{
+        e.stopPropagation()   // Esc here cancels the edit, not the window
+        if(e.key==='Enter')finish(true)
+        else if(e.key==='Escape')finish(false)
+      }
+      box.onblur=()=>finish(true)
+      box.onclick=e=>{e.preventDefault();e.stopPropagation()}
+    }
+    output.onclick=edit
+    output.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')edit(e)}
+  }
+  typeValue(byId('cursorValue'),byId('cursorSize'),v=>{draft.size=v;drawEditor();report()})
+  for(const el of bound)if(el.type==='range')typeValue(el.nextElementSibling,el,v=>set(el.dataset.key,v))
   byId('cursorPointers').onchange=e=>{
     draft.allPointers=e.target.value!=='two'
     draft.keepText=e.target.value==='most'
