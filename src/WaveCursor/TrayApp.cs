@@ -15,7 +15,9 @@ namespace WaveCursor
         public readonly SessionController Session;
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu;
-        readonly ToolStripMenuItem toggle, keep, trail, saved, settingsItem, startup, signIn, reset, quit;
+        readonly ToolStripMenuItem toggle, keep, trail, saved, settingsItem, startup, signIn, reset, quit, updateItem, checkItem;
+        readonly Timer updateTimer;
+        bool balloonIsUpdate; // the last balloon offered an update, so clicking it installs
         readonly HotkeyWindow hotkey;
         CursorShape tested; // what the running trial was started from, before power saver changed it
         CursorShape pendingSaved; // a saved cursor picked from the tray while another was on
@@ -31,7 +33,7 @@ namespace WaveCursor
         /// <summary>Raised when Launch at startup, Apply at startup, or whether a cursor was ever kept changes.</summary>
         public event EventHandler StartupChanged;
 
-        public TrayApp(bool signInLaunch)
+        public TrayApp(bool signInLaunch, UpdatedLaunch updated = null)
         {
             Settings = AppSettings.Load();
             // No control exists yet, so SynchronizationContext.Current is still null here. Bind the
@@ -50,27 +52,46 @@ namespace WaveCursor
             startup = new ToolStripMenuItem("Launch at startup", null, (s, e) => ReportStartupError(SetLaunchAtStartup(!LaunchAtStartup)));
             signIn = new ToolStripMenuItem("Apply cursor at startup", null, (s, e) => ReportStartupError(SetApplyAtStartup(!ApplyAtStartup)));
             reset = new ToolStripMenuItem("Reset Windows pointers", null, (s, e) => ResetPointers());
+            updateItem = new ToolStripMenuItem("Update", null, (s, e) => InstallUpdate()) { Visible = false };
+            updateItem.Font = new Font(updateItem.Font, FontStyle.Bold);
+            checkItem = new ToolStripMenuItem("Check for updates", null, (s, e) => CheckForUpdates(true));
             quit = new ToolStripMenuItem("Quit", null, (s, e) => Quit());
             menu.Items.AddRange(new ToolStripItem[] {
                 toggle, keep, trail, saved, new ToolStripSeparator(), settingsItem, new ToolStripSeparator(),
-                startup, signIn, reset, new ToolStripSeparator(), quit });
+                startup, signIn, reset, new ToolStripSeparator(), updateItem, checkItem, quit });
             menu.Opening += (s, e) => RefreshMenu();
 
             tray = new NotifyIcon { ContextMenuStrip = menu, Text = AppInfo.Name, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowSettings(); };
-            tray.BalloonTipClicked += (s, e) => { if (Session.State == SessionState.Trial) Session.Keep(); };
+            tray.BalloonTipClicked += (s, e) =>
+            {
+                if (balloonIsUpdate) InstallUpdate();
+                else if (Session.State == SessionState.Trial) Session.Keep();
+            };
 
             instance = new InstanceWindow(ShowSettings);
             power = new PowerSaver();
             power.Changed += (s, e) => SyncTrail();
             hotkey = new HotkeyWindow(ToggleFromHotkey);
             if (Settings.HotkeyKey != 0 && !hotkey.Register(Settings.HotkeyModifiers, Settings.HotkeyKey))
-                tray.ShowBalloonTip(5000, AppInfo.Name, "The shortcut " + HotkeyText + " is taken by another app. Pick another under App settings (the gear in the settings window).", ToolTipIcon.Warning);
+                ShowTip(5000, AppInfo.Name, "The shortcut " + HotkeyText + " is taken by another app. Pick another under App settings (the gear in the settings window).", ToolTipIcon.Warning);
 
             Startup.Refresh();
             OnState();
 
-            if (signInLaunch && Settings.ApplyAtSignIn && Settings.KeptOnce)
+            // Daily update check, only when turned on: first shortly after starting, then hourly to see if a day has passed.
+            updateTimer = new Timer { Interval = 15000 };
+            updateTimer.Tick += (s, e) => { updateTimer.Interval = 3600000; if (UpdateDue) CheckForUpdates(false); };
+            updateTimer.Start();
+
+            if (updated != null)
+            {
+                Updater.CleanUp();
+                Balloon(AppInfo.Name + " " + AppInfo.Version, "Updated. Your settings and saved cursors are unchanged.", false);
+                if (updated.Apply && Settings.KeptOnce) Start(Settings.Applied, keep: true); // it was on, and known to work
+                if (updated.Settings) ShowSettings();
+            }
+            else if (signInLaunch && Settings.ApplyAtSignIn && Settings.KeptOnce)
             {
                 // Known to work, and nobody can be expected to click Keep 15 s after logging in.
                 Start(Settings.Applied, keep: true);
@@ -170,11 +191,11 @@ namespace WaveCursor
             tray.Text = AppInfo.Name + " · " + (state == SessionState.Active ? "on" : state == SessionState.Trial ? "trial" :
                 state == SessionState.Error ? "error" : "off");
             if (state == SessionState.Trial && trayTrial)
-                tray.ShowBalloonTip(15000, "Keep this cursor?",
+                ShowTip(15000, "Keep this cursor?",
                     "Click here, or Keep in the tray menu, within 15 seconds. Otherwise Windows goes back to your previous cursor.",
                     ToolTipIcon.Info);
             if (state == SessionState.Error && (form == null || !form.Visible))
-                tray.ShowBalloonTip(8000, AppInfo.Name, Session.ErrorText, ToolTipIcon.Warning);
+                ShowTip(8000, AppInfo.Name, Session.ErrorText, ToolTipIcon.Warning);
             if (state != SessionState.Trial && state != SessionState.Spawning) trayTrial = false;
             if ((state == SessionState.Off || state == SessionState.Error) && pendingSaved != null)
             {
@@ -267,6 +288,126 @@ namespace WaveCursor
             return null;
         }
 
+        // ------------------------------------------------------------ updates (opt-in)
+
+        /// <summary>A newer release found by the last check, or null.</summary>
+        public ReleaseInfo Available { get; private set; }
+        /// <summary>One line for the settings window: what the updater is doing or found.</summary>
+        public string UpdateStatus { get; private set; } = "";
+        public bool UpdateBusy { get; private set; }
+        public event EventHandler UpdateChanged;
+
+        bool UpdateDue
+        {
+            get { return Settings.CheckUpdates && DateTime.UtcNow - new DateTime(Settings.LastUpdateCheck, DateTimeKind.Utc) >= TimeSpan.FromHours(24); }
+        }
+
+        public void SetCheckUpdates(bool on)
+        {
+            if (Settings.CheckUpdates != on) { Settings.CheckUpdates = on; SaveSettings(); }
+            if (on && UpdateDue) CheckForUpdates(false);
+            else UpdateNow(null);
+        }
+
+        void UpdateNow(string status)
+        {
+            if (status != null) UpdateStatus = status;
+            updateItem.Text = Available != null ? "Update to " + Available.Name : "Update";
+            updateItem.Visible = Available != null;
+            checkItem.Enabled = !UpdateBusy;
+            if (UpdateChanged != null) UpdateChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>Asks GitHub for the latest release. <paramref name="manual"/>: the user asked, so report every outcome.</summary>
+        public void CheckForUpdates(bool manual)
+        {
+            if (UpdateBusy) return;
+            UpdateBusy = true;
+            UpdateNow("Checking…");
+            var context = System.Threading.SynchronizationContext.Current;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                ReleaseInfo latest = null;
+                Exception error = null;
+                try { latest = Updater.Latest(); } catch (Exception e) { error = e; }
+                context.Post(_ => Checked(latest, error, manual), null);
+            });
+        }
+
+        void Checked(ReleaseInfo latest, Exception error, bool manual)
+        {
+            UpdateBusy = false;
+            if (error != null)
+            {
+                UpdateNow("Couldn't check for updates: " + error.Message);
+                if (manual && Editor == null) Balloon(AppInfo.Name, UpdateStatus, false);
+                return;
+            }
+            Settings.LastUpdateCheck = DateTime.UtcNow.Ticks;
+            SaveSettings();
+            Available = Updater.IsNewer(latest) ? latest : null;
+            if (Available == null)
+            {
+                UpdateNow("You have the latest version (" + AppInfo.Version + ").");
+                if (manual && Editor == null) Balloon(AppInfo.Name, UpdateStatus, false);
+                return;
+            }
+            UpdateNow(AppInfo.Name + " " + Available.Name + " is available.");
+            if (Editor == null || !manual) Balloon(AppInfo.Name + " " + Available.Name + " is available", "Click here to update. The app restarts; your settings stay.", true);
+        }
+
+        /// <summary>Downloads and installs <see cref="Available"/>, then quits so the installer can swap the files.</summary>
+        public void InstallUpdate()
+        {
+            ReleaseInfo release = Available;
+            if (release == null || UpdateBusy) return;
+            string folder = System.IO.Path.GetDirectoryName(Application.ExecutablePath);
+            if (!release.Installable || !Updater.CanWrite(folder))
+            {
+                // Can't install here (no checked download, or a protected folder): let the user download it.
+                UpdateNow(!release.Installable ? "This release can't be installed from the app, so its page was opened." :
+                          "The app's folder can't be changed without admin rights, so the release page was opened.");
+                try { System.Diagnostics.Process.Start(release.Page); } catch { }
+                return;
+            }
+            UpdateBusy = true;
+            UpdateNow("Downloading " + release.Name + "…");
+            bool apply = Session.State == SessionState.Active && Settings.KeptOnce, settings = Editor != null;
+            var context = System.Threading.SynchronizationContext.Current;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                string unpacked = null;
+                Exception error = null;
+                try { unpacked = Updater.Download(release); } catch (Exception e) { error = e; }
+                context.Post(_ =>
+                {
+                    UpdateBusy = false;
+                    if (error != null)
+                    {
+                        UpdateNow("Couldn't update: " + error.Message);
+                        if (Editor == null) Balloon(AppInfo.Name, UpdateStatus, false);
+                        return;
+                    }
+                    try { Updater.Launch(unpacked, folder, apply, settings); }
+                    catch (Exception e) { UpdateNow("Couldn't start the update: " + e.Message); return; }
+                    Quit(); // puts the pointers back; the installer waits for this process to end
+                }, null);
+            });
+        }
+
+        /// <summary>Any balloon but an update offer: clicking it must not install anything.</summary>
+        void ShowTip(int ms, string title, string text, ToolTipIcon icon)
+        {
+            balloonIsUpdate = false;
+            tray.ShowBalloonTip(ms, title, text, icon);
+        }
+
+        void Balloon(string title, string text, bool update)
+        {
+            balloonIsUpdate = update;
+            tray.ShowBalloonTip(update ? 15000 : 5000, title, text, ToolTipIcon.Info);
+        }
+
         void ToggleTrail()
         {
             Settings.Applied.Trail = !Settings.Applied.Trail;
@@ -310,14 +451,14 @@ namespace WaveCursor
 
         void ReportStartupError(string error)
         {
-            if (error != null) tray.ShowBalloonTip(5000, AppInfo.Name, error, ToolTipIcon.Warning);
+            if (error != null) ShowTip(5000, AppInfo.Name, error, ToolTipIcon.Warning);
         }
 
         void ResetPointers()
         {
             Session.Shutdown();
             if (!CursorSession.ResetPointers())
-                tray.ShowBalloonTip(5000, AppInfo.Name, "Windows didn't reload the pointers. Sign out and back in to reset them.", ToolTipIcon.Warning);
+                ShowTip(5000, AppInfo.Name, "Windows didn't reload the pointers. Sign out and back in to reset them.", ToolTipIcon.Warning);
         }
 
         public void ShowSettings()
@@ -336,7 +477,7 @@ namespace WaveCursor
         public void SaveSettings()
         {
             try { Settings.Save(); }
-            catch (Exception e) { tray.ShowBalloonTip(5000, AppInfo.Name, "Couldn't save settings: " + e.Message, ToolTipIcon.Warning); }
+            catch (Exception e) { ShowTip(5000, AppInfo.Name, "Couldn't save settings: " + e.Message, ToolTipIcon.Warning); }
         }
 
         void Quit()
@@ -392,6 +533,7 @@ namespace WaveCursor
                 menu.Dispose();
                 instance.Dispose();
                 hotkey.Dispose();
+                updateTimer.Dispose();
                 power.Dispose();
                 if (saveSoon != null) { if (saveSoon.Enabled) SaveSettings(); saveSoon.Dispose(); }
                 if (icon != null) { DestroyIcon(icon.Handle); icon.Dispose(); }

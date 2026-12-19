@@ -70,6 +70,7 @@ namespace WaveCursor
             app.SettingsChanged += OnAppSettingsChanged;
             app.StartupChanged += OnStartupChanged;
             app.SavedChanged += OnSavedChanged;
+            app.UpdateChanged += OnUpdateChanged;
             DpiChanged += (s, e) => FitToPage();
             Load += async (s, e) => await Start();
         }
@@ -186,6 +187,7 @@ namespace WaveCursor
                     SendSaved();
                     SendHotkey(null);
                     Post("about", new Dictionary<string, object> { { "version", AppInfo.Version } });
+                    SendUpdate();
                     break;
                 case "height":
                     cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));
@@ -220,6 +222,12 @@ namespace WaveCursor
                 case "hotkey":
                     SendHotkey(app.SetHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
                     break;
+                case "updates":
+                    object on;
+                    if (m.TryGetValue("on", out on) && on is bool) app.SetCheckUpdates((bool)on);
+                    break;
+                case "checkUpdate": app.CheckForUpdates(true); break;
+                case "installUpdate": app.InstallUpdate(); break;
                 case "startup":
                     // The app decides; the page redraws from what it reports back (StartupChanged → SendStartup).
                     object launch, apply;
@@ -325,6 +333,17 @@ namespace WaveCursor
 
         void OnSavedChanged(object sender, EventArgs e) { SendSaved(); }
 
+        void OnUpdateChanged(object sender, EventArgs e) { SendUpdate(); }
+
+        void SendUpdate()
+        {
+            Post("update", new Dictionary<string, object>
+            {
+                { "on", app.Settings.CheckUpdates }, { "status", app.UpdateStatus }, { "busy", app.UpdateBusy },
+                { "available", app.Available == null ? null : app.Available.Name },
+            });
+        }
+
         void SendSaved()
         {
             Post("saved", new Dictionary<string, object> { { "names", app.Settings.Saved.Select(c => c.Name).ToArray() } });
@@ -423,6 +442,7 @@ namespace WaveCursor
                 app.SettingsChanged -= OnAppSettingsChanged;
                 app.StartupChanged -= OnStartupChanged;
                 app.SavedChanged -= OnSavedChanged;
+                app.UpdateChanged -= OnUpdateChanged;
                 web.Dispose();
             }
             base.Dispose(disposing);

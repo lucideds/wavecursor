@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -19,10 +21,22 @@ namespace WaveCursor
         ///   --session   helper: owns the system pointers until EOF or "restore"
         ///   --check     helper dry run: validates the payload, never calls SetSystemCursor
         ///   --restore   emergency: reload the user's pointer scheme and exit
+        ///   --update &lt;folder&gt; &lt;pid&gt; [--apply] [--settings]
+        ///               run from an unpacked update: wait for the old app to quit, copy over its folder, start it
+        ///   --updated [--apply] [--settings]
+        ///               UI started by the updater: say so, put the cursor back on if it was, reopen settings if open
         /// </summary>
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length >= 3 && args[0] == "--update")
+            {
+                int pid;
+                if (!int.TryParse(args[2], out pid) || !Path.IsPathRooted(args[1])) return 1;
+                return Updater.Install(args[1], pid, args.Contains("--apply"), args.Contains("--settings"));
+            }
+            if (args.Length >= 1 && args[0] == "--updated")
+                return RunUi(false, new UpdatedLaunch { Apply = args.Contains("--apply"), Settings = args.Contains("--settings") });
             string mode = args.Length == 1 ? args[0] : args.Length == 0 ? "" : null;
             switch (mode)
             {
@@ -35,7 +49,7 @@ namespace WaveCursor
             }
         }
 
-        static int RunUi(bool signIn)
+        static int RunUi(bool signIn, UpdatedLaunch updated = null)
         {
             using (var instance = new Mutex(false, AppInfo.InstanceMutex, out bool first))
             {
@@ -51,11 +65,18 @@ namespace WaveCursor
                 }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                using (var app = new TrayApp(signIn))
+                using (var app = new TrayApp(signIn, updated))
                     Application.Run(app);
                 return 0;
             }
         }
+    }
+
+    /// <summary>How the updater wants the new version to start.</summary>
+    internal sealed class UpdatedLaunch
+    {
+        public bool Apply;    // a cursor was on: put the kept one back on
+        public bool Settings; // the settings window was open: open it again
     }
 
     /// <summary>Message-only window a second launch can find and poke.</summary>

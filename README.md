@@ -15,7 +15,7 @@ It's the system-cursor feature of osu!wave, split out on its own with no music p
 - **App settings** (the gear next to close): **Launch at startup**, **Apply cursor at startup**, and a **shortcut** (Ctrl or Alt with a letter, number or F-key) that turns the cursor on and off from any app.
 - **Trial first:** a new cursor goes back to your old one after 15 seconds unless you click **Keep**. A broken or invisible cursor can't lock you out.
 - The settings window is osu!wave's own cursor editor (same markup, CSS and Manrope font), shown with the Microsoft Edge WebView2 runtime that comes with Windows 11. On a PC without WebView2 a simpler built-in window opens instead.
-- No installer, nothing else to download (it uses .NET Framework 4.8, which ships with Windows 10 and 11), no network access, no telemetry.
+- No installer, nothing else to download (it uses .NET Framework 4.8, which ships with Windows 10 and 11), no telemetry, and no network access unless you turn on update checks.
 
 ## Using it
 
@@ -38,6 +38,14 @@ The trail pauses while Windows battery saver or energy saver is on.
 ### osu!lazer skins
 
 lazer keeps skins in its own database, which this app doesn't read. In lazer, open **Settings → Skin → Export** and open the exported `.osk` with **Open…**.
+
+## Updates
+
+Off until you turn on **Check for updates daily** under App settings (the gear). Then, once a day, the app asks GitHub's public API for this project's latest release; nothing about you or your PC is sent. You can also use **Check now** there, or **Check for updates** in the tray menu.
+
+When a newer version is out, a tray balloon and an **Update** button offer it. Updating downloads the release zip, refuses it unless it matches the `.sha256` checksum published with the release, and unpacks it to `%TEMP%`. The app then quits (your Windows pointers go back), the new copy replaces the files in the app's folder and starts again, with the cursor back on if it was. Settings and saved cursors are in `%APPDATA%` and aren't touched.
+
+If the app's folder can't be written without admin rights (such as under Program Files), or a release has no checksum, the release page opens instead so you can download it yourself.
 
 ## My cursor is stuck
 
@@ -69,6 +77,7 @@ The app never changes your saved pointer scheme, so any of these restores it exa
 | `wavecursor.exe --session` | Helper: holds the pointers until its input closes |
 | `wavecursor.exe --check` | Helper dry run: checks a payload without touching the pointer |
 | `wavecursor.exe --restore` | Reloads your pointer scheme and exits |
+| `wavecursor.exe --update <folder> <pid>` | Run by the updater from `%TEMP%`: waits for the app to quit, copies the new version into its folder, starts it |
 
 The settings window's page is built into the exe and served to WebView2 from there; it can't load anything else. WebView2 keeps its cache in `%LOCALAPPDATA%\wavecursor\WebView2`.
 

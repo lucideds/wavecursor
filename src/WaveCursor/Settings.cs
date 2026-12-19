@@ -267,6 +267,9 @@ namespace WaveCursor
         /// <summary>Global shortcut that turns the cursor on and off: RegisterHotKey modifiers and virtual key, 0 for none.</summary>
         [DataMember(Name = "hotkeyModifiers", Order = 7)] public int HotkeyModifiers;
         [DataMember(Name = "hotkeyKey", Order = 8)] public int HotkeyKey;
+        /// <summary>Off until the user turns it on: the only thing in the app that goes online.</summary>
+        [DataMember(Name = "checkUpdates", Order = 9)] public bool CheckUpdates;
+        [DataMember(Name = "lastUpdateCheck", Order = 10)] public long LastUpdateCheck; // UTC ticks
 
         public const int MaxSaved = 24;
 

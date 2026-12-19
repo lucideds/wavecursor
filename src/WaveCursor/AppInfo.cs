@@ -9,6 +9,8 @@ namespace WaveCursor
         public const string RunValueName = "wavecursor";
         public const string InstanceMutex = @"Local\wavecursor-ui";
         public const string InstanceWindowClass = "wavecursor-instance";
+        /// <summary>Where updates come from: this project's GitHub releases.</summary>
+        public const string UpdateRepo = "lucideds/wavecursor";
 
         /// <summary>The project's &lt;Version&gt;, e.g. 1.1.0.</summary>
         public static string Version

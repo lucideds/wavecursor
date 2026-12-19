@@ -155,6 +155,14 @@
       <button id="cursorHotkeyClear">Clear</button>
     </div>
     <p id="cursorHotkeyHint">Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.</p>
+    <h3>Updates</h3>
+    <label class="cursorRow">Check for updates daily<input type="checkbox" id="cursorUpdates"></label>
+    <div class="cursorRow cursorUpdateRow">
+      <span id="cursorUpdateStatus" role="status"></span>
+      <button id="cursorUpdateCheck">Check now</button>
+      <button class="pink" id="cursorUpdateInstall" hidden>Update</button>
+    </div>
+    <p>Asks GitHub for the newest release; nothing about you or your PC is sent. A download is only installed if it matches the release's checksum.</p>
     <p id="cursorAbout"></p>
   </div>
 

@@ -680,6 +680,7 @@
     else if(m.type==='saved')listSaved(m.names)
     else if(m.type==='savedError')savedError(m.text)
     else if(m.type==='hotkey')showHotkey(m)
+    else if(m.type==='update')showUpdate(m)
     else if(m.type==='about')byId('cursorAbout').textContent='wave cursor '+m.version
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
   })
@@ -886,6 +887,21 @@
   }
   hotkey.onfocus=()=>{hotkey.dataset.before=hotkey.value;hotkey.placeholder='Press keys…'}
   hotkey.onblur=()=>{hotkey.placeholder='Click, then press keys'}
+  // Updates: the app checks, downloads and installs; the page shows what it reports.
+  function showUpdate(m){
+    byId('cursorUpdates').checked=m.on
+    const status=byId('cursorUpdateStatus')
+    status.textContent=m.status||(m.on?'':'Off: the app never goes online.')
+    status.classList.toggle('available',!!m.available&&!m.busy)
+    byId('cursorUpdateCheck').disabled=m.busy
+    const install=byId('cursorUpdateInstall')
+    install.hidden=!m.available
+    install.disabled=m.busy
+    install.textContent=m.available?'Update to '+m.available:'Update'
+  }
+  byId('cursorUpdates').onchange=e=>send('updates',{on:e.target.checked})
+  byId('cursorUpdateCheck').onclick=()=>send('checkUpdate')
+  byId('cursorUpdateInstall').onclick=()=>send('installUpdate')
   byId('cursorHotkeyClear').onclick=()=>send('hotkey',{modifiers:0,key:0})
 
   // A frameless window: drag it by any empty part of the panel; Esc goes back, or closes it like the dialog.

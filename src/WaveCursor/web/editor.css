@@ -152,4 +152,7 @@ dialog[open]{animation:waveFade .17s ease-out}
 /* App settings: the first heading sits under the title, and the version line is quiet. */
 #cursorSettings h3:first-child{margin-top:14px}
 #cursorEditor #cursorSettings label{margin:12px 0 0}
+#cursorEditor .cursorPanel .cursorUpdateRow{margin-top:10px;gap:8px}
+#cursorUpdateStatus{flex:1;min-width:0;font-size:12px;color:var(--muted);line-height:1.4}
+#cursorUpdateStatus.available{color:var(--pink);font-weight:650}
 #cursorEditor #cursorAbout{margin:24px 0 0;padding-top:12px;border-top:1px solid var(--line)}
