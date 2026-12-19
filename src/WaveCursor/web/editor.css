@@ -81,13 +81,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor label{margin:18px 0}
 #cursorEditor select{font-size:13px}
 #cursorSkins{width:100%;text-overflow:ellipsis}
-#cursorSize,#cursorTrailLength,#cursorTrailWidth{margin-left:auto;width:52%}
-#cursorValue,#cursorTrailLengthValue,#cursorTrailWidthValue{color:var(--pink);min-width:100px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
-/* Trail options sit closer under the trail switch they belong to. */
-#cursorEditor label.trailOption{margin:-4px 0 18px}
+#cursorEditor input[type=range]{margin-left:auto;width:52%}
+#cursorEditor label output{color:var(--pink);min-width:100px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 #cursorError{color:var(--pink)}
-#cursorEditor #cursorAllRow{margin:18px 0 0}
-#cursorEditor #cursorAllHint{margin:4px 0 0}
 #cursorEditor #cursorStartupRow{margin:18px 0 0}
 #cursorEditor #cursorStartupApplyRow{margin:12px 0 0}
 #cursorEditor #cursorStartupHint{margin:4px 0 0}
@@ -101,3 +97,39 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorTest,#cursorKeep{min-width:92px;font-variant-numeric:tabular-nums}
 #cursorEditor #cursorState{font-size:12px;margin:10px 0 0;color:#cac4ce;line-height:1.5}
 #cursorEditor #cursorState.error,#cursorEditor #cursorStartupHint.error{color:var(--pink)}
+
+/* Title row: Back appears in the Customise menu. */
+.cursorTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-right:40px}
+#cursorBack{margin-left:-9px}
+/* The way into the Customise menu, on the main screen. */
+#cursorEditor .cursorMore{margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
+.cursorMore span{color:var(--muted);font-size:12px;font-weight:520;line-height:1.4}
+#cursorCustomise{flex:none;color:var(--pink);padding:0 4px 0 12px;gap:2px}
+#cursorCustomise svg{width:16px}
+/* Customise menu: tabs, then compact rows. */
+.cursorTabs{display:flex;gap:4px;padding:3px;border-radius:8px;background:var(--base);border:1px solid #ffffff15;margin:0 0 6px}
+.cursorTabs button{flex:1;height:30px;font-size:13px}
+.cursorTabs button[aria-selected=true]{background:#ffffff14;color:white}
+#cursorCustom section{min-height:330px}
+#cursorEditor #cursorCustom label{margin:13px 0}
+#cursorEditor #cursorCustom p{margin:4px 0 0}
+#cursorEditor #cursorCustom select{min-width:150px}
+/* Slider rows line up: name, slider, value. */
+#cursorCustom label.cursorRow:has(input[type=range]){display:grid;grid-template-columns:112px 1fr 62px;gap:12px}
+#cursorEditor #cursorCustom input[type=range]{width:100%;margin:0}
+#cursorEditor #cursorCustom label output{min-width:0}
+#cursorCustom h3{font-size:13px;font-weight:700;margin:20px 0 10px;color:#f7f6f7}
+#cursorCustom .cursorRow + .cursorRow{margin-top:8px}
+#cursorCustom input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
+#cursorCustom input[type=text]::placeholder{color:var(--muted)}
+#cursorHotkey{cursor:var(--aim);font-variant-numeric:tabular-nums}
+#cursorSaved{flex:1;min-width:0;text-overflow:ellipsis}
+#cursorCustom .cursorRow > button:not(.pink){flex:none;padding:0 10px}
+#cursorEditor #cursorSavedHint.error,#cursorEditor #cursorHotkeyHint.error{color:var(--pink)}
+/* Click effect preview: grows and fades like the helper's (350 ms). */
+.waveRipple{position:fixed;inset:0 auto auto 0;z-index:202;pointer-events:none;width:0;height:0}
+.waveRipple i{display:block;position:absolute;border-radius:50%;border:2px solid var(--ripple);animation:cursorRipple .35s ease-out both}
+.waveRipple.pulse i{border:none;background:var(--ripple)}
+@keyframes cursorRipple{from{scale:.25;opacity:.9}to{scale:1;opacity:0}}
+.waveRipple.pulse i{animation-name:cursorRipplePulse}
+@keyframes cursorRipplePulse{from{scale:.25;opacity:.45}to{scale:1;opacity:0}}

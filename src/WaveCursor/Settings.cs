@@ -27,8 +27,28 @@ namespace WaveCursor
         [DataMember(Name = "trailWidth", Order = 9)] public int TrailWidth = CursorTrail.DefaultWidth;
         /// <summary>Replace every Windows pointer role (text, busy, resize…), not just the arrow and link.</summary>
         [DataMember(Name = "allPointers", Order = 10)] public bool AllPointers;
-        /// <summary>Hue shift in degrees for the cursor, hand and trail. The stored images stay unshifted.</summary>
+        /// <summary>Look: every one of these changes the pointer image, so needs a new trial. The stored images stay as drawn.</summary>
         [DataMember(Name = "hue", Order = 11)] public int Hue;
+        [DataMember(Name = "saturation", Order = 12)] public int Saturation;
+        [DataMember(Name = "brightness", Order = 13)] public int Brightness;
+        [DataMember(Name = "opacity", Order = 14)] public int Opacity = 100;
+        [DataMember(Name = "edge", Order = 15)] public int Edge;
+        [DataMember(Name = "mirror", Order = 16)] public bool Mirror;
+        /// <summary>Seconds for one trip round the colour wheel; 0 for a still cursor.</summary>
+        [DataMember(Name = "cycle", Order = 17)] public int Cycle;
+        /// <summary>With <see cref="AllPointers"/>: leave the text (I-beam) pointer as Windows draws it.</summary>
+        [DataMember(Name = "keepText", Order = 18)] public bool KeepText;
+        /// <summary>Trail options beyond length and width; like those, they change live.</summary>
+        [DataMember(Name = "trailOpacity", Order = 19)] public int TrailOpacity = 100;
+        [DataMember(Name = "trailFade", Order = 20)] public int TrailFade = 2;
+        [DataMember(Name = "trailStyle", Order = 21)] public int TrailStyle;
+        /// <summary>0: the cursor's hue. 1: <see cref="TrailHue"/>. 2: rainbow, starting at the cursor's hue.</summary>
+        [DataMember(Name = "trailColour", Order = 22)] public int TrailColour;
+        [DataMember(Name = "trailHue", Order = 23)] public int TrailHue;
+        [DataMember(Name = "click", Order = 24)] public int Click;
+
+        public const int MinLevel = -100, MaxLevel = 100, MinOpacity = 30, MaxCycleSeconds = 20;
+        public const int ColourMatch = 0, ColourCustom = 1, ColourRainbow = 2;
 
         public static CursorShape Default() { return new CursorShape(); }
 
@@ -37,23 +57,59 @@ namespace WaveCursor
         {
             Name = "wave cursor"; Size = 30; X = BuiltinArt.ArrowX; Y = BuiltinArt.ArrowY; Corner = true;
             TrailLength = CursorTrail.DefaultLife; TrailWidth = CursorTrail.DefaultWidth; // missing in older files
+            Opacity = 100; TrailOpacity = 100; TrailFade = 2;
         }
 
         public CursorShape Clone() { return (CursorShape)MemberwiseClone(); }
 
-        /// <summary>A new image, tail, size or hotspot needs its own trial (shapeChanged() in osu!wave).</summary>
+        /// <summary>A new image, tail, size, hotspot, look or set of pointers needs its own trial (shapeChanged() in osu!wave).</summary>
         public bool SameShape(CursorShape other)
         {
             return other != null && Image == other.Image && Tail == other.Tail && Size == other.Size && X == other.X && Y == other.Y &&
-                   AllPointers == other.AllPointers && Hue == other.Hue;
+                   AllPointers == other.AllPointers && KeepText == other.KeepText && Hue == other.Hue &&
+                   Saturation == other.Saturation && Brightness == other.Brightness && Opacity == other.Opacity &&
+                   Edge == other.Edge && Mirror == other.Mirror && Cycle == other.Cycle;
+        }
+
+        /// <summary>Everything that changes live, without a trial.</summary>
+        public bool SameTrail(CursorShape other)
+        {
+            return Trail == other.Trail && TrailLength == other.TrailLength && TrailWidth == other.TrailWidth &&
+                   TrailOpacity == other.TrailOpacity && TrailFade == other.TrailFade && TrailStyle == other.TrailStyle &&
+                   TrailColour == other.TrailColour && TrailHue == other.TrailHue && Click == other.Click;
+        }
+
+        public void CopyTrailFrom(CursorShape other)
+        {
+            Trail = other.Trail; TrailLength = other.TrailLength; TrailWidth = other.TrailWidth;
+            TrailOpacity = other.TrailOpacity; TrailFade = other.TrailFade; TrailStyle = other.TrailStyle;
+            TrailColour = other.TrailColour; TrailHue = other.TrailHue; Click = other.Click;
+        }
+
+        public Look Look()
+        {
+            return new Look { Hue = Hue, Saturation = Saturation, Brightness = Brightness, Opacity = Opacity, Edge = Edge, Mirror = Mirror };
+        }
+
+        /// <summary>The trail options as the helper takes them: the colour choice becomes a hue and a rainbow switch.</summary>
+        public TrailTune Tune()
+        {
+            return new TrailTune
+            {
+                Life = TrailLength, Width = TrailWidth, Opacity = TrailOpacity, Fade = TrailFade, Style = TrailStyle,
+                Hue = TrailColour == ColourCustom ? TrailHue : Hue, Rainbow = TrailColour == ColourRainbow, Click = Click,
+            };
         }
 
         public bool IsValid()
         {
             return Size >= 16 && Size <= 128 && Unit(X) && Unit(Y) && Name != null && Name.Length <= 260 &&
-                   TrailLength >= CursorTrail.MinLife && TrailLength <= CursorTrail.MaxLife &&
-                   TrailWidth >= CursorTrail.MinWidth && TrailWidth <= CursorTrail.MaxWidth &&
+                   Tune().IsValid() && TrailHue >= CursorRenderer.MinHue && TrailHue <= CursorRenderer.MaxHue &&
+                   TrailColour >= ColourMatch && TrailColour <= ColourRainbow &&
                    Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
+                   Saturation >= MinLevel && Saturation <= MaxLevel && Brightness >= MinLevel && Brightness <= MaxLevel &&
+                   Opacity >= MinOpacity && Opacity <= 100 && Edge >= WaveCursor.Look.EdgeNone && Edge <= WaveCursor.Look.EdgeShadow &&
+                   Cycle >= 0 && Cycle <= MaxCycleSeconds &&
                    (Image == null || PngSize(Image) == 128) && (Tail == null || PngSize(Tail) == 64);
         }
 
@@ -77,18 +133,22 @@ namespace WaveCursor
         /// <summary>Renders the shape for the helper. Throws if the image is unusable.</summary>
         public CursorPayload ToPayload()
         {
-            var payload = new CursorPayload { Trail = Trail, TrailLength = TrailLength, TrailWidth = TrailWidth, AllPointers = AllPointers,
-                                             DotColor = CursorRenderer.ShiftHue(CursorRenderer.DotColor, Hue) };
+            var payload = new CursorPayload
+            {
+                Trail = Trail, Tune = Tune(), Cycle = Cycle * 1000,
+                Roles = !AllPointers ? CursorPayload.RolesTwo : KeepText ? CursorPayload.RolesMost : CursorPayload.RolesAll,
+            };
+            Look look = Look();
             using (CursorArt art = Art())
-                payload.Image = CursorRenderer.ShiftHue(CursorRenderer.Render(art, Size), Hue);
-            payload.X = CursorResource.Hotspot(Size, X);
-            payload.Y = CursorResource.Hotspot(Size, Y);
+                payload.Image = CursorRenderer.Render(art, Size, look);
+            payload.X = look.HotX(Size, X);
+            payload.Y = look.HotY(Size, Y);
             if (Image == null)
                 using (BuiltinArt target = BuiltinArt.Target())
-                    payload.Hand = CursorRenderer.ShiftHue(CursorRenderer.Render(target, 26), Hue);
+                    payload.Hand = CursorRenderer.Render(target, 26, look); // symmetric: its centre stays the hotspot
             if (Tail != null)
                 using (CursorArt tail = BitmapArt.FromPng(Convert.FromBase64String(Tail)))
-                    payload.Tail = CursorRenderer.RenderTail(tail, Hue);
+                    payload.Tail = CursorRenderer.RenderTail(tail);
             return payload;
         }
 
@@ -136,6 +196,13 @@ namespace WaveCursor
         [DataMember(Name = "applyAtSignIn", Order = 3)] public bool ApplyAtSignIn;
         [DataMember(Name = "stableRoots", Order = 4)] public List<string> StableRoots = new List<string>();
         [DataMember(Name = "language", Order = 5)] public string Language = "auto";
+        /// <summary>Saved cursors, shown in the Customise menu and the tray menu.</summary>
+        [DataMember(Name = "saved", Order = 6)] public List<SavedCursor> Saved = new List<SavedCursor>();
+        /// <summary>Global shortcut that turns the cursor on and off: RegisterHotKey modifiers and virtual key, 0 for none.</summary>
+        [DataMember(Name = "hotkeyModifiers", Order = 7)] public int HotkeyModifiers;
+        [DataMember(Name = "hotkeyKey", Order = 8)] public int HotkeyKey;
+
+        public const int MaxSaved = 24;
 
         public static string DefaultPath
         {
@@ -149,7 +216,9 @@ namespace WaveCursor
         bool IsValid()
         {
             return Version == 1 && Applied != null && Applied.IsValid() && StableRoots != null && StableRoots.Count <= 32 &&
-                   StableRoots.All(r => !string.IsNullOrWhiteSpace(r) && r.Length < 1024) && Language != null;
+                   StableRoots.All(r => !string.IsNullOrWhiteSpace(r) && r.Length < 1024) && Language != null &&
+                   Saved != null && Saved.Count <= MaxSaved && Saved.All(c => c != null && c.IsValid()) &&
+                   HotkeyModifiers >= 0 && HotkeyModifiers <= 15 && HotkeyKey >= 0 && HotkeyKey <= 255;
         }
 
         /// <summary>Any missing, corrupt or out-of-range file gives defaults.</summary>
@@ -158,7 +227,7 @@ namespace WaveCursor
             try
             {
                 byte[] json = File.ReadAllBytes(path ?? DefaultPath);
-                if (json.Length > 1024 * 1024) return new AppSettings();
+                if (json.Length > 32 * 1024 * 1024) return new AppSettings(); // room for every saved cursor
                 return Parse(json);
             }
             catch { return new AppSettings(); }
@@ -204,6 +273,17 @@ namespace WaveCursor
             Applied = CursorShape.Default();
             StableRoots = new List<string>();
             Language = "auto";
+            Saved = new List<SavedCursor>();
         }
+    }
+
+    /// <summary>A cursor the user saved under a name.</summary>
+    [DataContract]
+    internal sealed class SavedCursor
+    {
+        [DataMember(Name = "name", Order = 0)] public string Name;
+        [DataMember(Name = "cursor", Order = 1)] public CursorShape Cursor;
+
+        public bool IsValid() { return !string.IsNullOrWhiteSpace(Name) && Name.Length <= 60 && Cursor != null && Cursor.IsValid(); }
     }
 }

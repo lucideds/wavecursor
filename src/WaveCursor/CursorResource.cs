@@ -53,17 +53,19 @@ namespace WaveCursor
     /// <summary>Everything the helper needs, already rendered. Port of sessionInput().</summary>
     internal sealed class CursorPayload
     {
+        public const string RolesTwo = "two", RolesMost = "most", RolesAll = "all";
+        public const int MinCycle = 1000, MaxCycle = 20000;
+
         public Pixels Image;      // size × size, straight alpha
         public int X, Y;          // pixel hotspot
         public Pixels Hand;       // 26 × 26 built-in target, or null to reuse the arrow
         public byte[] Tail;       // 64 × 64 premultiplied BGRA, or null for dots
         public bool Trail;
-        public int TrailLength = CursorTrail.DefaultLife;  // ms
-        public int TrailWidth = CursorTrail.DefaultWidth;  // % of osu!wave's width
-        public bool AllPointers;  // also give the arrow image to every other pointer role
-        public System.Drawing.Color DotColor = CursorRenderer.DotColor;  // colour of the plain-dot trail
-
-        public string TuneLine { get { return TrailLength + " " + TrailWidth; } }
+        public TrailTune Tune = new TrailTune();
+        /// <summary>two: arrow and link. most: every pointer but the text (I-beam) one. all: every pointer.</summary>
+        public string Roles = RolesTwo;
+        /// <summary>Milliseconds for one trip round the colour wheel (an animated cursor), or 0 for a still one.</summary>
+        public int Cycle;
 
         public string Serialize() { return Serialize(Process.GetCurrentProcess().Id); }
 
@@ -72,18 +74,20 @@ namespace WaveCursor
             if (Image == null || Image.Size < 16 || Image.Size > 128) throw new ArgumentException("Invalid cursor settings");
             if (Hand != null && Hand.Size != 26) throw new ArgumentException("Invalid hand");
             if (Tail != null && Tail.Length != 64 * 64 * 4) throw new ArgumentException("Invalid tail");
-            if (TrailLength < CursorTrail.MinLife || TrailLength > CursorTrail.MaxLife ||
-                TrailWidth < CursorTrail.MinWidth || TrailWidth > CursorTrail.MaxWidth) throw new ArgumentException("Invalid trail");
+            if (Tune == null || !Tune.IsValid()) throw new ArgumentException("Invalid trail");
+            if (Roles != RolesTwo && Roles != RolesMost && Roles != RolesAll) throw new ArgumentException("Invalid roles");
+            if (Cycle != 0 && (Cycle < MinCycle || Cycle > MaxCycle)) throw new ArgumentException("Invalid cycle");
             string arrow = Convert.ToBase64String(CursorResource.Build(Image, X, Y));
             string hand = Hand == null ? arrow : Convert.ToBase64String(CursorResource.Build(Hand, 13, 13));
             var text = new StringBuilder();
             text.Append(owner).Append('\n')
                 .Append(arrow).Append('\n')
                 .Append(hand).Append('\n')
-                .Append(Tail == null ? "dot " + (DotColor.ToArgb() & 0xFFFFFF).ToString("x6") : Convert.ToBase64String(Tail)).Append('\n')
+                .Append(Tail == null ? "dot" : Convert.ToBase64String(Tail)).Append('\n')
                 .Append(Trail ? "trail" : "plain").Append('\n')
-                .Append(TuneLine).Append('\n')
-                .Append(AllPointers ? "all" : "two").Append('\n');
+                .Append(Tune).Append('\n')
+                .Append(Roles).Append('\n')
+                .Append(Cycle).Append('\n');
             return text.ToString();
         }
     }

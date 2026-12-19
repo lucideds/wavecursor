@@ -9,7 +9,7 @@
   const clamp=n=>Math.min(1,Math.max(0,n))
 
   // src/icons.js
-  const shapes={close:'M6 6L18 18M6 18L18 6',folder:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM3 10H21'}
+  const shapes={close:'M6 6L18 18M6 18L18 6',folder:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM3 10H21',back:'M15 5l-7 7 7 7'}
   document.querySelectorAll('[data-icon]').forEach(el=>{
     el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" data-shape="'+el.dataset.icon+'"><path d="'+shapes[el.dataset.icon]+'"/></svg>')
     if(el.title&&!el.textContent.trim())el.setAttribute('aria-label',el.title)
@@ -34,51 +34,132 @@
     await img.decode()
     return img
   }
-  // Rotates the hue of straight-alpha RGBA pixels, keeping HSL saturation and lightness.
-  // Same maths as CursorRenderer.ShiftHue in the app, so the preview matches Windows.
-  function rotate(r,g,b,deg){
-    r/=255;g/=255;b/=255
-    const max=Math.max(r,g,b),min=Math.min(r,g,b),l=(max+min)/2,c=max-min
-    if(!c)return null
-    let h=max===r?(g-b)/c%6:max===g?(b-r)/c+2:(r-g)/c+4
-    h=((h*60+deg)%360+360)%360
+
+  // ------------------------------------------------------------ look
+  // The same steps, in the same order, as CursorRenderer.Render(art, size, look) in the app, so the
+  // preview matches Windows: draw inside the padding, mirror, recolour, outline or shadow, fade.
+  const round=v=>Math.floor(v+.5)
+  const byte=v=>Math.max(0,Math.min(255,Math.floor(v*255+.5)))
+  // Hue (degrees), saturation and brightness (−100…100 %) of one straight-alpha RGBA pixel, in place.
+  function adjustPixel(d,i,hue,sat,bright){
+    const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255
+    const max=Math.max(r,g,b),min=Math.min(r,g,b)
+    let l=(max+min)/2,c=max-min,h=0,s=0
+    if(c>0){
+      s=c/(1-Math.abs(2*l-1))
+      h=max===r?(g-b)/c%6:max===g?(b-r)/c+2:(r-g)/c+4
+      h=((h*60+hue)%360+360)%360
+      s=Math.min(1,Math.max(0,s*(1+sat/100)))
+    }
+    const k=bright/100
+    l=k>0?l+(1-l)*k:l*(1+k)
+    c=(1-Math.abs(2*l-1))*s
     const x=c*(1-Math.abs(h/60%2-1)),m=l-c/2
     const [r1,g1,b1]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x]
-    const byte=v=>Math.max(0,Math.min(255,Math.round(v*255)))
-    return [byte(r1+m),byte(g1+m),byte(b1+m)]
+    d[i]=byte(r1+m);d[i+1]=byte(g1+m);d[i+2]=byte(b1+m)
   }
-  function shiftHue(data,deg){
-    if(!(deg%360))return
-    for(let i=0;i<data.length;i+=4){
-      if(!data[i+3])continue
-      const rgb=rotate(data[i],data[i+1],data[i+2],deg)
-      if(rgb){data[i]=rgb[0];data[i+1]=rgb[1];data[i+2]=rgb[2]}
+  function adjust(d,hue,sat,bright){
+    if(!(hue%360)&&!sat&&!bright)return
+    for(let i=0;i<d.length;i+=4)if(d[i+3])adjustPixel(d,i,hue,sat,bright)
+  }
+  const pink=[255,128,171]
+  function tint(hue){
+    const d=[...pink,255]
+    adjustPixel(d,0,hue,0,0)
+    return 'rgb('+d[0]+','+d[1]+','+d[2]+')'
+  }
+  function edgeUnder(d,n,pad,kind){
+    const under=new Float64Array(n*n)
+    if(kind===3){
+      const moved=new Float64Array(n*n)
+      for(let y=pad;y<n;y++)for(let x=pad;x<n;x++)moved[y*n+x]=d[((y-pad)*n+x-pad)*4+3]/255
+      const r=Math.max(1,pad>>1)
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+        let sum=0,count=0
+        for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+          const yy=y+dy,xx=x+dx
+          if(yy>=0&&yy<n&&xx>=0&&xx<n)sum+=moved[yy*n+xx]
+          count++
+        }
+        under[y*n+x]=sum/count*.55
+      }
+    }else{
+      const reach=pad*pad+pad
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+        let best=0
+        for(let dy=-pad;dy<=pad&&best<1;dy++)for(let dx=-pad;dx<=pad;dx++){
+          const yy=y+dy,xx=x+dx
+          if(dx*dx+dy*dy>reach||yy<0||yy>=n||xx<0||xx>=n)continue
+          best=Math.max(best,d[(yy*n+xx)*4+3]/255)
+        }
+        under[y*n+x]=best
+      }
+    }
+    const shade=kind===2?245:kind===1?18:0
+    for(let p=0,i=0;p<under.length;p++,i+=4){
+      const a=d[i+3]/255,u=under[p]*(1-a),total=a+u
+      if(total<=0)continue
+      for(let ch=0;ch<3;ch++)d[i+ch]=byte((d[i+ch]/255*a+shade/255*u)/total)
+      d[i+3]=byte(total)
     }
   }
-  const dotColor=deg=>{const rgb=rotate(255,128,171,deg);return 'rgb('+rgb.join(',')+')'}
-  function render(img,size,middle,hue){
+  const plain=look=>!look||(!(look.hue%360)&&!look.saturation&&!look.brightness&&look.opacity>=100&&!look.edge&&!look.mirror)
+  const padOf=(size,look)=>look&&look.edge?Math.max(1,round(size/16)):0
+  const hot=(size,f)=>round((size-1)*f)
+  // Pixel hotspot for a point given as a fraction of the original (unmirrored, unpadded) image.
+  function hotX(size,x,look){const p=padOf(size,look);return p+hot(size-2*p,look&&look.mirror?1-x:x)}
+  function hotY(size,y,look){const p=padOf(size,look);return p+hot(size-2*p,y)}
+  function visibleCheck(pixels){
+    let visible=0
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i]>40&&++visible>=3)return
+    throw Error('Invisible cursor')
+  }
+  function draw(img,size,middle){
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=size
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    const ratio=size/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height)
+    function put(bitmap,scale){
+      const w=(bitmap.naturalWidth||bitmap.width)*scale,h=(bitmap.naturalHeight||bitmap.height)*scale
+      ctx.drawImage(bitmap,(size-w)/2,(size-h)/2,w,h)
+    }
+    put(img,ratio)
+    if(middle)put(middle.img,ratio*middle.ratio)
+    return ctx
+  }
+  function render(img,size,middle,look){
+    if(plain(look)){
+      const ctx=draw(img,size,middle)
+      visibleCheck(ctx.getImageData(0,0,size,size).data)
+      return ctx.canvas.toDataURL()
+    }
+    const p=padOf(size,look),inner=size-2*p
+    const drawn=draw(img,inner,middle).getImageData(0,0,inner,inner).data
+    visibleCheck(drawn)
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=size
     const ctx=canvas.getContext('2d')
-    const ratio=size/Math.max(img.naturalWidth,img.naturalHeight)
-    function draw(bitmap,scale){
-      const w=bitmap.naturalWidth*scale,h=bitmap.naturalHeight*scale
-      ctx.drawImage(bitmap,(size-w)/2,(size-h)/2,w,h)
+    const out=ctx.createImageData(size,size),d=out.data
+    for(let y=0;y<inner;y++)for(let x=0;x<inner;x++){
+      const from=(y*inner+(look.mirror?inner-1-x:x))*4,to=((y+p)*size+x+p)*4
+      d[to]=drawn[from];d[to+1]=drawn[from+1];d[to+2]=drawn[from+2];d[to+3]=drawn[from+3]
     }
-    draw(img,ratio)
-    if(middle)draw(middle.img,ratio*middle.ratio)
-    const image=ctx.getImageData(0,0,size,size),pixels=image.data
-    let visible=0
-    for(let i=3;i<pixels.length;i+=4)if(pixels[i]>40)visible++
-    if(visible<3)throw Error('Invisible cursor')
-    if(hue){shiftHue(pixels,hue);ctx.putImageData(image,0,0)}
+    adjust(d,look.hue||0,look.saturation||0,look.brightness||0)
+    if(look.edge)edgeUnder(d,size,p,look.edge)
+    if(look.opacity<100)for(let i=3;i<d.length;i+=4)d[i]=round(d[i]*look.opacity/100)
+    visibleCheck(d)
+    ctx.putImageData(out,0,0)
     return canvas.toDataURL()
   }
+  const lookOf=s=>({hue:s.hue||0,saturation:s.saturation||0,brightness:s.brightness||0,opacity:s.opacity==null?100:s.opacity,edge:s.edge||0,mirror:!!s.mirror})
   const builtin=load('assets/cursor.svg')
 
-  // The trail and press feedback, for the preview area only.
+  // ------------------------------------------------------------ trail, click effect and press feedback (preview area only)
+  // The same curves as CursorTrail in the helper: 32 strength levels, newest strongest.
+  const LEVELS=32
   const path=[]
-  let mark,canvas,trailState,texture,frame=0,press,pressed,release,pressState
+  let mark,canvas,trailState,texture,frame=0,press,pressed,release,pressState,trailLook
+  const shiftedTextures=new Map()
   function overlay(name,layer){
     const el=document.createElement('div')
     el.className=name
@@ -94,7 +175,7 @@
     frame=0
     path.length=0
     if(mark)mark.remove()
-    mark=canvas=trailState=null
+    mark=canvas=trailState=trailLook=null
   }
   function clearPress(){
     clearTimeout(release)
@@ -107,6 +188,31 @@
     clearTrail()
     clearPress()
   }
+  const trailHue=s=>s.trailColour===1?s.trailHue||0:s.hue||0
+  function levelHue(s,level){return trailHue(s)+(s.trailColour===2?Math.round((1-level/LEVELS)*300):0)}
+  // The trail options turned into what drawTrail needs, once per state.
+  function trailSetup(s){
+    if(trailLook&&trailLook.state===s)return trailLook
+    const textured=!!s.tail&&(s.trailStyle||0)===0
+    const colours=[],hues=[]
+    for(let level=1;level<=LEVELS;level++){hues[level]=levelHue(s,level);colours[level]=tint(hues[level])}
+    return trailLook={state:s,textured,ribbon:s.trailStyle===2,colours,hues,
+      width:s.size*(textured?.65:.21)*s.trailWidth/100,opacity:(s.trailOpacity||100)/100,fade:s.trailFade||2}
+  }
+  // The skin's trail texture with its hue turned, cached per hue.
+  function textureFor(hue){
+    const key=((hue%360)+360)%360
+    if(!key)return texture
+    let shifted=shiftedTextures.get(key)
+    if(!shifted){
+      const ctx=draw(texture,64)
+      const image=ctx.getImageData(0,0,64,64)
+      adjust(image.data,key,0,0)
+      ctx.putImageData(image,0,0)
+      shiftedTextures.set(key,shifted=ctx.canvas)
+    }
+    return shifted
+  }
   // Chromium darkens the soft, semi-transparent pixels of CSS cursors on Windows (a glow shrinks to a thin
   // halo), so the preview hides the pointer and draws the cursor image under it, the way Windows will.
   // Sizes are physical pixels, like the real cursor: CSS pixels divided by the display scale.
@@ -118,9 +224,9 @@
   function showGhost(e){
     lastTry=e
     if(!draft||!draft.preview||pressed){ghost.hidden=true;return}
-    const k=1/devicePixelRatio
+    const k=1/devicePixelRatio,look=lookOf(draft)
     ghost.style.width=ghost.style.height=draft.size*k+'px'
-    place(ghost,e.clientX-Math.round((draft.size-1)*draft.x)*k,e.clientY-Math.round((draft.size-1)*draft.y)*k)
+    place(ghost,e.clientX-hotX(draft.size,draft.x,look)*k,e.clientY-hotY(draft.size,draft.y,look)*k)
     ghost.hidden=false
   }
   function hideGhost(){
@@ -132,9 +238,10 @@
     const life=trailState?trailState.trailLength:145
     while(path.length&&now-path[0].at>life)path.shift()
     if(!path.length||!mark.isConnected)return clearTrail()
-    const head=path.at(-1),size=trailState.size
-    const textured=texture&&texture.complete&&texture.naturalWidth
-    const width=size*(textured ? .65:.21)*trailState.trailWidth/100
+    const t=trailSetup(trailState)
+    const head=path.at(-1)
+    const textured=t.textured&&texture&&texture.complete&&texture.naturalWidth
+    const width=textured?t.width:trailState.size*.21*trailState.trailWidth/100
     let left=head.x,right=head.x,top=head.y,bottom=head.y
     for(const p of path){
       left=Math.min(left,p.x);right=Math.max(right,p.x)
@@ -151,26 +258,53 @@
     place(canvas,left-head.x,top-head.y)
     const ctx=canvas.getContext('2d')
     ctx.clearRect(0,0,canvas.width,canvas.height)
-    ctx.fillStyle=dotColor(trailState.hue||0)
+    const levelAt=age=>Math.round(LEVELS*(1-age/life))
     let previous=path[0]
-    for(const p of path){
-      const dx=p.x-previous.x,dy=p.y-previous.y
-      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,width*.12)))
-      for(let j=1;j<=steps;j++){
-        const f=j/steps
-        const age=now-previous.at-(p.at-previous.at)*f
-        const strength=clamp(1-age/life)
-        const d=width*(.32+.68*strength)
-        const x=previous.x+dx*f-left,y=previous.y+dy*f-top
-        ctx.globalAlpha=strength*strength*(textured ? .53:.4)
-        if(textured)ctx.drawImage(texture,x-d/2,y-d/2,d,d)
-        else{
-          ctx.beginPath()
-          ctx.arc(x,y,d/2,0,2*Math.PI)
-          ctx.fill()
+    if(t.ribbon){
+      // Drawn solid, then faded as a whole, so overlapping segments don't leave dark joins.
+      canvas.style.opacity=Math.min(1,.6*t.opacity)
+      ctx.lineCap='round'
+      let px=previous.x-left,py=previous.y-top
+      for(const p of path){
+        const dx=p.x-previous.x,dy=p.y-previous.y
+        const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,width*.5)))
+        for(let j=1;j<=steps;j++){
+          const f=j/steps,age=now-previous.at-(p.at-previous.at)*f
+          const nx=previous.x+dx*f-left,ny=previous.y+dy*f-top,level=levelAt(age)
+          if(level>0){
+            ctx.strokeStyle=t.colours[level]
+            ctx.lineWidth=Math.max(1,width*Math.pow(level/LEVELS,t.fade/2))
+            ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(nx,ny);ctx.stroke()
+          }
+          px=nx;py=ny
         }
+        previous=p
       }
-      previous=p
+    }else{
+      canvas.style.opacity=''
+      for(const p of path){
+        const dx=p.x-previous.x,dy=p.y-previous.y
+        const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,width*.12)))
+        for(let j=1;j<=steps;j++){
+          const f=j/steps
+          const age=now-previous.at-(p.at-previous.at)*f
+          const level=levelAt(age)
+          if(level<=0)continue
+          const strength=level/LEVELS
+          const d=width*(.32+.68*strength)
+          const x=previous.x+dx*f-left,y=previous.y+dy*f-top
+          ctx.globalAlpha=Math.min(1,Math.pow(strength,t.fade)*(textured ? .53:.4)*t.opacity)
+          if(textured)ctx.drawImage(textureFor(t.hues[level]),x-d/2,y-d/2,d,d)
+          else{
+            ctx.fillStyle=t.colours[level]
+            ctx.beginPath()
+            ctx.arc(x,y,d/2,0,2*Math.PI)
+            ctx.fill()
+          }
+        }
+        previous=p
+      }
+      ctx.globalAlpha=1
     }
     frame=requestAnimationFrame(drawTrail)
   }
@@ -183,15 +317,10 @@
       mark.append(canvas)
       place(mark,e.clientX,e.clientY)
       texture=null
+      shiftedTextures.clear()
       if(state.tail){
         texture=new Image()
         texture.src=state.tail
-        if(state.hue)texture.decode().then(()=>{
-          if(trailState!==state)return
-          const shifted=new Image()
-          shifted.src=render(texture,64,null,state.hue)
-          texture=shifted
-        }).catch(()=>{})
       }
     }
     const samples=e.getCoalescedEvents&&e.getCoalescedEvents()
@@ -206,18 +335,29 @@
     if(path.length>128)path.splice(0,path.length-128)
     if(!frame)frame=requestAnimationFrame(drawTrail)
   }
+  // The click effect, as the helper draws it: a ring or filled pulse that grows and fades in 350 ms.
+  function ripple(e,state,layer){
+    const k=1/devicePixelRatio,size=state.size
+    const el=overlay('waveRipple'+(state.click===2?' pulse':''),layer)
+    const r=size*.8*k
+    const face=document.createElement('i')
+    face.style.cssText='width:'+2*r+'px;height:'+2*r+'px;left:-'+r+'px;top:-'+r+'px;--ripple:'+tint(trailHue(state))+
+      ';border-width:'+Math.max(2,size/12)*k+'px'
+    el.append(face)
+    place(el,e.clientX,e.clientY)
+    face.addEventListener('animationend',()=>el.remove())
+  }
   function expand(e,state,layer){
     clearPress()
     const img=state.preview
-    const k=1/devicePixelRatio
+    const k=1/devicePixelRatio,look=lookOf(state)
     const size=img?state.size:26
-    const hotspot=n=>Math.round((size-1)*(img?n:.5))*k
-    const x=hotspot(state.x),y=hotspot(state.y)
+    const x=(img?hotX(size,state.x,look):round((size-1)*.5))*k,y=(img?hotY(size,state.y,look):round((size-1)*.5))*k
     press=overlay('wavePress',layer)
     pressState=state
     const face=document.createElement('i')
     face.style.cssText='width:'+size*k+'px;height:'+size*k+'px;left:-'+x+'px;top:-'+y+'px;transform-origin:'+x+'px '+y+'px'
-    if(img)face.style.backgroundImage='url("'+img+'")'
+    if(img)face.style.backgroundImage='url("'+(ghost.src||img)+'")'
     else{
       press.classList.add('pulse')
       release=setTimeout(clearPress,250)
@@ -240,7 +380,10 @@
       return
     }
     const layer=editor
-    if(e.type==='pointerdown')expand(e,state,layer)
+    if(e.type==='pointerdown'){
+      expand(e,state,layer)
+      if(state.click)ripple(e,state,layer)
+    }
     if(press&&(pressState!==state||press.parentNode!==layer))clearPress()
     if(press&&state.preview){
       if(pressed!==target){
@@ -268,51 +411,102 @@
   for(const name of ['pointerleave','pointercancel','visibilitychange'])document.addEventListener(name,hideGhost)
   window.addEventListener('blur',hideGhost)
 
+  // ------------------------------------------------------------ editor
   const editor=byId('cursorEditor')
   editor.append(ghost)
   const skins=byId('cursorSkins')
-  const point=byId('cursorPoint'),target=point.querySelector('i')
+  const point=byId('cursorPoint'),target=point.querySelector('i'),pointImg=point.querySelector('img')
   const error=byId('cursorError'),open=byId('cursorImport')
   const test=byId('cursorTest'),keep=byId('cursorKeep'),restore=byId('cursorRestore')
   let draft,bitmap,revision=0,status='off'
 
-  function report(){
-    send('change',{size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,trail:draft.trail,trailLength:draft.trailLength,trailWidth:draft.trailWidth,allPointers:!!draft.allPointers,hue:draft.hue||0})
+  // Sliders with a data-key: how the value reads, its default (double-click) and whether it changes the image.
+  const signed=(v,unit)=>(v>0?'+':'')+v+unit
+  const sliders={
+    hue:{text:v=>signed(v,'°'),reset:0,look:true},
+    saturation:{text:v=>signed(v,'%'),reset:0,look:true},
+    brightness:{text:v=>signed(v,'%'),reset:0,look:true},
+    opacity:{text:v=>v+'%',reset:100,look:true},
+    cycle:{text:v=>v?v+' s':'Off',reset:0,look:true},
+    trailHue:{text:v=>signed(v,'°'),reset:0},
+    trailLength:{text:v=>v+' ms',reset:145},
+    trailWidth:{text:v=>v+'%',reset:100},
+    trailOpacity:{text:v=>v+'%',reset:100},
   }
-  function draw(){
+  const lookKeys=new Set(['hue','saturation','brightness','opacity','cycle','edge','mirror'])
+  const bound=[...document.querySelectorAll('[data-key]')]
+
+  function report(){
+    const data={size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,allPointers:!!draft.allPointers,keepText:!!draft.keepText}
+    for(const el of bound)data[el.dataset.key]=draft[el.dataset.key]
+    send('change',data)
+  }
+  function progress(el,value){
+    el.style.setProperty('--progress',(value-el.min)/(el.max-el.min)*100+'%')
+  }
+  // Colour cycle preview: frames are drawn when first shown and kept until the cursor changes.
+  let cycleTimer=0,cycleFrame=0,frames=[]
+  function stopCycle(){clearInterval(cycleTimer);cycleTimer=0;frames=[];cycleFrame=0}
+  function startCycle(){
+    stopCycle()
+    if(!draft||!draft.cycle)return
+    const look=lookOf(draft),state=draft,img=bitmap
+    cycleTimer=setInterval(()=>{
+      if(state!==draft)return stopCycle()
+      cycleFrame=(cycleFrame+1)%24
+      if(!frames[cycleFrame]){
+        const shifted=Object.assign({},look,{hue:look.hue+cycleFrame*15})
+        try{frames[cycleFrame]=[render(img,96,null,shifted),render(img,state.size,null,shifted)]}catch{return stopCycle()}
+      }
+      pointImg.src=frames[cycleFrame][0]
+      ghost.src=frames[cycleFrame][1]
+    },draft.cycle*1000/24)
+  }
+  function drawEditor(){
     byId('cursorName').textContent=draft.name
     byId('cursorSize').value=draft.size
     byId('cursorSize').style.setProperty('--progress',(draft.size-16)/112*100+'%')
-    byId('cursorTrail').checked=draft.trail
-    for(const [id,value,text,min,max] of [['cursorTrailLength',draft.trailLength,draft.trailLength+' ms',50,600],
-                                          ['cursorTrailWidth',draft.trailWidth,draft.trailWidth+'%',25,300],
-                                          ['cursorHue',draft.hue||0,(draft.hue>0?'+':'')+(draft.hue||0)+'°',-180,180]]){
-      byId(id).value=value
-      byId(id).style.setProperty('--progress',(value-min)/(max-min)*100+'%')
-      byId(id+'Value').textContent=text
-    }
-    document.querySelectorAll('.trailOption').forEach(el=>el.hidden=!draft.trail)
-    byId('cursorAll').checked=!!draft.allPointers
     byId('cursorValue').textContent=Number((draft.size/64).toFixed(2))+'× · '+draft.size+' px'
+    for(const el of bound){
+      const key=el.dataset.key,value=draft[key]
+      if(el.type==='checkbox')el.checked=!!value
+      else if(el.type==='range'){
+        el.value=value
+        progress(el,value)
+        el.nextElementSibling.textContent=sliders[key].text(value)
+      }
+      else el.value=String(value)
+    }
+    byId('cursorTrailHueRow').hidden=draft.trailColour!==1
+    byId('cursorTrailStyle').options[0].textContent=draft.tail?'Skin trail':'Automatic'
+    const pointers=!draft.allPointers?'two':draft.keepText?'most':'all'
+    byId('cursorPointers').value=pointers
+    byId('cursorPointersHint').textContent={two:'Text, busy and resize pointers stay as Windows draws them.',
+      most:'Every pointer uses this image except the text cursor, so you can still see where you type.',
+      all:'Every pointer uses this image and click point, including text, busy and resize.'}[pointers]
     byId('cursorAnchor').value=draft.corner?'corner':draft.x===.5&&draft.y===.5?'center':'manual'
-    point.querySelector('img').src=render(bitmap,96,null,draft.hue)
-    target.style.left=draft.x*100+'%'
-    target.style.top=draft.y*100+'%'
-    draft.preview=render(bitmap,draft.size,null,draft.hue)
+    const look=lookOf(draft)
+    pointImg.src=render(bitmap,96,null,look)
+    // The click point, where it lands in the drawn (padded, maybe mirrored) image.
+    const pad=padOf(96,look)/96
+    target.style.left=(pad+(look.mirror?1-draft.x:draft.x)*(1-2*pad))*100+'%'
+    target.style.top=(pad+draft.y*(1-2*pad))*100+'%'
+    draft.preview=render(bitmap,draft.size,null,look)
     ghost.src=draft.preview
     if(lastTry)showGhost(lastTry)
+    startCycle()
   }
   async function change(state){
     const id=++revision
     const img=await (state.image?load(state.image):builtin)
     if(id!==revision)return
     // Validate the final image even at the smallest selectable size.
-    render(img,16)
+    render(img,16,null,lookOf(state))
     draft=state
     bitmap=img
     error.hidden=true
     clearTrail()
-    draw()
+    drawEditor()
   }
   function showError(text){
     error.textContent=text
@@ -348,6 +542,30 @@
     skins.add(new Option('Add osu! folder…','folder'))
     skins.value=''
   }
+  function listSaved(names){
+    const saved=byId('cursorSaved'),keepValue=saved.value
+    saved.length=0
+    if(!names.length)saved.add(new Option('No saved cursors yet',''))
+    names.forEach((name,index)=>saved.add(new Option(name,String(index))))
+    if(keepValue&&Number(keepValue)<names.length)saved.value=keepValue
+    saved.disabled=byId('cursorLoad').disabled=byId('cursorDelete').disabled=!names.length
+    armDelete(false)
+    const hint=byId('cursorSavedHint')
+    hint.textContent='Saved cursors are also in the tray menu.'
+    hint.classList.remove('error')
+  }
+  function savedError(text){
+    const hint=byId('cursorSavedHint')
+    hint.textContent=text
+    hint.classList.add('error')
+  }
+  function showHotkey(m){
+    const field=byId('cursorHotkey'),hint=byId('cursorHotkeyHint')
+    field.value=m.text||''
+    byId('cursorHotkeyClear').disabled=!m.text
+    hint.textContent=m.error||'Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.'
+    hint.classList.toggle('error',!!m.error)
+  }
 
   if(host)host.addEventListener('message',e=>{
     const m=e.data
@@ -355,8 +573,11 @@
     else if(m.type==='skins')listSkins(m.skins)
     else if(m.type==='status')update(m.state,m.text)
     else if(m.type==='error')showError(m.text)
-    else if(m.type==='trail'&&draft){draft.trail=m.on;clearTrail();draw()}
+    else if(m.type==='trail'&&draft){draft.trail=m.on;clearTrail();drawEditor()}
     else if(m.type==='startup')showStartup(m)
+    else if(m.type==='saved')listSaved(m.names)
+    else if(m.type==='savedError')savedError(m.text)
+    else if(m.type==='hotkey')showHotkey(m)
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
   })
 
@@ -367,29 +588,52 @@
     if(value==='folder')send('folder')
     else if(value!=='')send('pick',{index:Number(value)})
   }
-  byId('cursorSize').oninput=e=>{draft.size=e.target.valueAsNumber;draw();report()}
-  byId('cursorTrail').onchange=e=>{draft.trail=e.target.checked;clearTrail();draw();report()}
-  byId('cursorTrailLength').oninput=e=>{draft.trailLength=e.target.valueAsNumber;draw();report()}
-  byId('cursorHue').oninput=e=>{draft.hue=e.target.valueAsNumber;clearTrail();draw();report()}
-  // Double-click the hue slider to go back to the skin's own colours.
-  byId('cursorHue').ondblclick=()=>{draft.hue=0;clearTrail();draw();report()}
-  byId('cursorTrailWidth').oninput=e=>{draft.trailWidth=e.target.valueAsNumber;clearTrail();draw();report()}
+  // A changed look is drawn again and checked: one that leaves the cursor nearly invisible is undone.
+  function set(key,value){
+    if(!draft)return
+    const before=draft[key]
+    draft[key]=value
+    if(lookKeys.has(key)){
+      try{render(bitmap,16,null,lookOf(draft))}
+      catch{draft[key]=before;drawEditor();return showError('That would make the cursor invisible.')}
+      error.hidden=true
+    }
+    clearTrail()
+    drawEditor()
+    report()
+  }
+  byId('cursorSize').oninput=e=>{draft.size=e.target.valueAsNumber;drawEditor();report()}
+  for(const el of bound){
+    const key=el.dataset.key
+    if(el.type==='checkbox')el.onchange=()=>set(key,el.checked)
+    else if(el.type==='range'){
+      el.oninput=()=>set(key,el.valueAsNumber)
+      el.ondblclick=()=>set(key,sliders[key].reset)
+    }
+    else el.onchange=()=>set(key,Number(el.value))
+  }
+  byId('cursorPointers').onchange=e=>{
+    draft.allPointers=e.target.value!=='two'
+    draft.keepText=e.target.value==='most'
+    drawEditor()
+    report()
+  }
   byId('cursorAnchor').onchange=e=>{
     draft.corner=e.target.value==='corner'
     draft.x=draft.y=draft.corner?0:.5
     if(draft.corner&&!draft.image){draft.x=2/28;draft.y=2/30}
-    draw()
+    drawEditor()
     report()
   }
   point.onclick=e=>{
-    const box=point.getBoundingClientRect()
-    draft.x=e.detail?clamp((e.clientX-box.left)/box.width):.5
-    draft.y=e.detail?clamp((e.clientY-box.top)/box.height):.5
+    const box=point.getBoundingClientRect(),look=lookOf(draft),pad=padOf(96,look)/96
+    const fx=clamp(((e.clientX-box.left)/box.width-pad)/(1-2*pad))
+    draft.x=e.detail?(look.mirror?1-fx:fx):.5
+    draft.y=e.detail?clamp(((e.clientY-box.top)/box.height-pad)/(1-2*pad)):.5
     draft.corner=false
-    draw()
+    drawEditor()
     report()
   }
-  byId('cursorAll').onchange=e=>{draft.allPointers=e.target.checked;report()}
   // Launch at startup / Apply cursor at startup: the app owns these, so the switches show what it reports.
   function showStartup(s){
     const launch=byId('cursorStartup'),apply=byId('cursorStartupApply'),hint=byId('cursorStartupHint')
@@ -410,11 +654,93 @@
   keep.onclick=()=>send('keep')
   restore.onclick=()=>send('restore')
 
-  // A frameless window: drag it by any empty part of the panel; Esc closes it like the dialog.
-  editor.addEventListener('mousedown',e=>{
-    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,output,p,b'))send('drag')
+  // ------------------------------------------------------------ Customise menu
+  let customising=false
+  function customise(on){
+    customising=on
+    byId('cursorTop').hidden=byId('cursorMain').hidden=on
+    byId('cursorCustom').hidden=!on
+    byId('cursorBack').hidden=!on
+    byId('cursorHeading').textContent=on?'Customise':'wave cursor'
+    ;(on?document.querySelector('[role=tab][aria-selected=true]'):byId('cursorCustomise')).focus()
+  }
+  byId('cursorCustomise').onclick=()=>customise(true)
+  byId('cursorBack').onclick=()=>customise(false)
+  const tabs=[...document.querySelectorAll('[role=tab]')]
+  function showTab(tab){
+    for(const t of tabs){
+      const on=t===tab
+      t.setAttribute('aria-selected',on)
+      t.tabIndex=on?0:-1
+      document.querySelector('[data-pane="'+t.dataset.tab+'"]').hidden=!on
+    }
+  }
+  tabs.forEach((t,i)=>{
+    t.onclick=()=>showTab(t)
+    t.onkeydown=e=>{
+      const step=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0
+      if(!step)return
+      const next=tabs[(i+step+tabs.length)%tabs.length]
+      showTab(next)
+      next.focus()
+    }
   })
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')send('close')})
+  showTab(tabs[0])
+
+  // Saved cursors
+  const savedSelect=byId('cursorSaved'),deleteButton=byId('cursorDelete')
+  let deleteArmed=0
+  function armDelete(on){
+    clearTimeout(deleteArmed)
+    deleteArmed=on?setTimeout(()=>armDelete(false),3000):0
+    deleteButton.textContent=on?'Delete?':'Delete'
+    deleteButton.classList.toggle('pink',on)
+  }
+  byId('cursorLoad').onclick=()=>{if(savedSelect.value!=='')send('load',{index:Number(savedSelect.value)})}
+  deleteButton.onclick=()=>{
+    if(savedSelect.value==='')return
+    if(!deleteArmed)return armDelete(true)
+    armDelete(false)
+    send('delete',{index:Number(savedSelect.value)})
+  }
+  savedSelect.onchange=()=>armDelete(false)
+  const saveName=byId('cursorSaveName')
+  function save(){
+    send('save',{name:saveName.value})
+    saveName.value=''
+  }
+  byId('cursorSave').onclick=save
+  saveName.onkeydown=e=>{
+    if(e.key==='Enter')save()
+    if(e.key==='Escape'){saveName.blur();e.stopPropagation()}
+  }
+
+  // Shortcut: the field records the next Ctrl/Alt combination pressed in it.
+  const hotkey=byId('cursorHotkey')
+  hotkey.onkeydown=e=>{
+    e.preventDefault()
+    e.stopPropagation()
+    if(e.key==='Escape'||e.key==='Tab')return hotkey.blur()
+    if(e.key==='Backspace'||e.key==='Delete')return send('hotkey',{modifiers:0,key:0})
+    if(['Control','Alt','Shift','Meta'].includes(e.key))return
+    const key=e.keyCode
+    const ok=(key>=65&&key<=90)||(key>=48&&key<=57)||(key>=112&&key<=135)
+    if(!ok)return
+    send('hotkey',{modifiers:(e.altKey?1:0)|(e.ctrlKey?2:0)|(e.shiftKey?4:0),key})
+  }
+  hotkey.onfocus=()=>{hotkey.dataset.before=hotkey.value;hotkey.placeholder='Press keys…'}
+  hotkey.onblur=()=>{hotkey.placeholder='Click, then press keys'}
+  byId('cursorHotkeyClear').onclick=()=>send('hotkey',{modifiers:0,key:0})
+
+  // A frameless window: drag it by any empty part of the panel; Esc goes back, or closes it like the dialog.
+  editor.addEventListener('mousedown',e=>{
+    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,output,p,b,h3'))send('drag')
+  })
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return
+    if(customising)customise(false)
+    else send('close')
+  })
   document.addEventListener('contextmenu',e=>e.preventDefault())
   new ResizeObserver(()=>send('height',{h:Math.ceil(editor.getBoundingClientRect().height)})).observe(editor)
 

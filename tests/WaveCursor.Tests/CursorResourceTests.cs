@@ -65,6 +65,30 @@ namespace WaveCursor.Tests
             Assert.Equal(new byte[] { 0, 255, 0, 200 }, shifted.Bgra.Skip(4).Take(4).ToArray());
             Assert.Same(pixels, CursorRenderer.ShiftHue(pixels, 0));
         }
+
+        static CursorArt Solid(System.Drawing.Color c) { return BitmapArt.FromPng(TestImages.Png(32, 32, c)); }
+
+        [Fact]
+        public void LookChangesPixelsAndHotspot()
+        {
+            using (CursorArt art = Solid(System.Drawing.Color.FromArgb(255, 0, 0)))
+            {
+                Pixels grey = CursorRenderer.Render(art, 32, new Look { Saturation = -100 });
+                Assert.Equal(grey.Bgra[16 * 32 * 4 + 16 * 4], grey.Bgra[16 * 32 * 4 + 16 * 4 + 2]); // no colour left
+                Pixels white = CursorRenderer.Render(art, 32, new Look { Brightness = 100 });
+                Assert.Equal(255, white.Bgra[16 * 32 * 4 + 16 * 4]);
+                Pixels faded = CursorRenderer.Render(art, 32, new Look { Opacity = 50 });
+                Assert.Equal(128, faded.Bgra[16 * 32 * 4 + 16 * 4 + 3]);
+                // An outline pads the image: the corner stays clear, the edge just inside is the outline colour.
+                Pixels outlined = CursorRenderer.Render(art, 32, new Look { Edge = Look.EdgeLight });
+                Assert.Equal(0, outlined.Bgra[3]);
+            }
+            var look = new Look { Edge = Look.EdgeDark, Mirror = true };
+            Assert.Equal(2, look.Pad(32));
+            Assert.Equal(2 + 27, look.HotX(32, 0));   // the top-left tip moves to the right when mirrored
+            Assert.Equal(2, look.HotY(32, 0));
+            Assert.Equal(0, new Look().HotX(32, 0));
+        }
     }
 
     // Ported from osu!wave tests/test.cjs ("Windows cursor session shares skin, hotspot and optional texture…").
@@ -79,12 +103,14 @@ namespace WaveCursor.Tests
             string[] lines = payload.Serialize(4242).Split('\n');
             Assert.Equal("4242", lines[0]);
             Assert.Equal(lines[1], lines[2]);
-            Assert.Equal("dot ff80ab", lines[3]); // osu!wave's pink dots
+            Assert.Equal("dot", lines[3]);
             Assert.Equal("plain", lines[4]);
-            Assert.Equal("145 100", lines[5]); // trail length (ms) and width (%)
+            // length (ms), width, opacity (%), fade, style, hue, rainbow, click effect
+            Assert.Equal("145 100 100 2 0 0 0 0", lines[5]);
             Assert.Equal("two", lines[6]);     // arrow and link only
-            Assert.Equal("", lines[7]);
-            Assert.Equal(8, lines.Length);
+            Assert.Equal("0", lines[7]);       // a still cursor
+            Assert.Equal("", lines[8]);
+            Assert.Equal(9, lines.Length);
         }
 
         [Fact]
@@ -104,10 +130,14 @@ namespace WaveCursor.Tests
             Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Hand = Square(33) }.Serialize(1));
             Assert.Throws<ArgumentException>(() => new Pixels(128, new byte[16 * 16 * 4]));
             Assert.Throws<ArgumentException>(() => new CursorPayload().Serialize(1));
-            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailLength = 49 }.Serialize(1));
-            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailLength = 601 }.Serialize(1));
-            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailWidth = 24 }.Serialize(1));
-            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), TrailWidth = 301 }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Life = 49 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Life = 601 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Width = 24 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Width = 301 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Opacity = 5 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Tune = new TrailTune { Click = 3 } }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Roles = "some" }.Serialize(1));
+            Assert.Throws<ArgumentException>(() => new CursorPayload { Image = Square(128), Cycle = 500 }.Serialize(1));
         }
 
         [Fact]
@@ -116,6 +146,8 @@ namespace WaveCursor.Tests
             CursorShape shape = CursorShape.Default();
             shape.AllPointers = true;
             Assert.Equal("all", shape.ToPayload().Serialize(1).Split('\n')[6]);
+            shape.KeepText = true;
+            Assert.Equal("most", shape.ToPayload().Serialize(1).Split('\n')[6]); // every pointer but the text one
         }
 
         [Fact]
@@ -136,7 +168,47 @@ namespace WaveCursor.Tests
             CursorShape shape = CursorShape.Default();
             shape.TrailLength = 300;
             shape.TrailWidth = 250;
-            Assert.Equal("300 250", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            shape.TrailOpacity = 150;
+            shape.TrailFade = 3;
+            shape.TrailStyle = TrailTune.StyleRibbon;
+            shape.Click = TrailTune.ClickRing;
+            shape.Hue = 40;
+            Assert.Equal("300 250 150 3 2 40 0 1", shape.ToPayload().Serialize(1).Split('\n')[5]); // trail matches the cursor's hue
+            shape.TrailColour = CursorShape.ColourCustom;
+            shape.TrailHue = -90;
+            Assert.Equal("300 250 150 3 2 -90 0 1", shape.ToPayload().Serialize(1).Split('\n')[5]);
+            shape.TrailColour = CursorShape.ColourRainbow;
+            Assert.Equal("300 250 150 3 2 40 1 1", shape.ToPayload().Serialize(1).Split('\n')[5]);
+        }
+
+        [Fact]
+        public void TuneLineRoundTripsAndRejectsJunk()
+        {
+            var tune = new TrailTune { Life = 300, Width = 50, Opacity = 200, Fade = 1, Style = 1, Hue = -180, Rainbow = true, Click = 2 };
+            TrailTune back = TrailTune.Parse(tune.ToString());
+            Assert.Equal(tune.ToString(), back.ToString());
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 0 2 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse("145 100 100 2 0 181 0 0"));
+            Assert.Throws<ArgumentException>(() => TrailTune.Parse(null));
+        }
+
+        [Fact]
+        public void ColourCycleIsAValidAnimatedCursor()
+        {
+            byte[] blob = CursorResource.Build(Square(32), 3, 4);
+            byte[] ani = CursorSession.Animated(blob, 2400, 24);
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(ani, 0, 4));
+            Assert.Equal(ani.Length - 8, BitConverter.ToInt32(ani, 4));
+            Assert.Equal("ACON", System.Text.Encoding.ASCII.GetString(ani, 8, 4));
+            Assert.Equal(24, BitConverter.ToInt32(ani, 24));   // frames
+            Assert.Equal(6, BitConverter.ToInt32(ani, 48));    // 2.4 s / 24 frames = 100 ms = 6 jiffies
+            // The first frame is a .cur with the blob's hotspot.
+            int first = 12 + 8 + 36 + 12;
+            Assert.Equal("icon", System.Text.Encoding.ASCII.GetString(ani, first, 4));
+            Assert.Equal(2, BitConverter.ToInt16(ani, first + 8 + 2));
+            Assert.Equal(3, BitConverter.ToUInt16(ani, first + 8 + 10));
+            Assert.Equal(4, BitConverter.ToUInt16(ani, first + 8 + 12));
         }
 
         [Fact]

@@ -172,6 +172,11 @@ namespace WaveCursor.Tests
             Assert.Equal(400, tuned.Applied.TrailLength);
             Assert.Equal(200, tuned.Applied.TrailWidth);
             Assert.Equal(0, old.Applied.Hue);
+            Assert.Equal(100, old.Applied.Opacity);      // missing look and trail options get their defaults
+            Assert.Equal(100, old.Applied.TrailOpacity);
+            Assert.Equal(2, old.Applied.TrailFade);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"opacity\":10}}")).Applied.Size);
+            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"edge\":9}}")).Applied.Size);
             Assert.Equal(-90, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":-90}}")).Applied.Hue);
             Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":400}}")).Applied.Size);
         }
@@ -187,6 +192,11 @@ namespace WaveCursor.Tests
                 settings.Applied.Size = 77;
                 settings.Applied.AllPointers = true;
                 settings.StableRoots.Add(@"D:\osu!");
+                settings.Saved.Add(new SavedCursor { Name = "big pink", Cursor = CursorShape.Default() });
+                settings.Saved[0].Cursor.Size = 90;
+                settings.Saved[0].Cursor.Mirror = true;
+                settings.HotkeyModifiers = HotkeyWindow.Ctrl | HotkeyWindow.Alt;
+                settings.HotkeyKey = 'C';
                 settings.Save(path);
                 settings.Applied.Size = 78;
                 settings.Save(path); // replaces the existing file
@@ -195,6 +205,12 @@ namespace WaveCursor.Tests
                 Assert.True(loaded.Applied.AllPointers);
                 Assert.True(loaded.KeptOnce);
                 Assert.Equal(@"D:\osu!", loaded.StableRoots.Single());
+                Assert.Equal("big pink", loaded.Saved.Single().Name);
+                Assert.Equal(90, loaded.Saved[0].Cursor.Size);
+                Assert.True(loaded.Saved[0].Cursor.Mirror);
+                Assert.Equal(100, loaded.Saved[0].Cursor.Opacity);
+                Assert.Equal('C', loaded.HotkeyKey);
+                Assert.Equal("Ctrl+Alt+C", HotkeyWindow.Describe(loaded.HotkeyModifiers, loaded.HotkeyKey));
                 Assert.False(File.Exists(path + ".tmp"));
                 Assert.Contains("\"applyAtSignIn\"", File.ReadAllText(path));
             }
@@ -228,6 +244,19 @@ namespace WaveCursor.Tests
             CursorShape c = a.Clone();
             c.Hue = 60;
             Assert.False(a.SameShape(c)); // a new colour needs a new trial
+            foreach (Action<CursorShape> look in new Action<CursorShape>[] {
+                x => x.Saturation = 10, x => x.Brightness = 10, x => x.Opacity = 50, x => x.Edge = 1, x => x.Mirror = true, x => x.Cycle = 5,
+                x => { x.AllPointers = true; x.KeepText = true; } })
+            {
+                CursorShape d = a.Clone(); d.AllPointers = a.AllPointers; look(d);
+                Assert.False(a.SameShape(d));
+            }
+            CursorShape e = a.Clone();
+            e.TrailOpacity = 50; e.TrailFade = 1; e.TrailStyle = 2; e.TrailColour = 2; e.TrailHue = 10; e.Click = 1;
+            Assert.True(a.SameShape(e));  // trail and click options are live
+            Assert.False(a.SameTrail(e));
+            a.CopyTrailFrom(e);
+            Assert.True(a.SameTrail(e));
         }
     }
 }

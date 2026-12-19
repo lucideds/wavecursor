@@ -83,12 +83,11 @@ namespace WaveCursor
             if (Running) Send(on ? "trail\n" : "plain\n");
         }
 
-        /// <summary>Trail length (ms) and width (%) for the running helper; out-of-range values are ignored.</summary>
-        public void SetTrailOptions(int length, int width)
+        /// <summary>Trail and click-effect options for the running helper; invalid ones are ignored.</summary>
+        public void SetTrailOptions(TrailTune tune)
         {
-            if (!Running || length < CursorTrail.MinLife || length > CursorTrail.MaxLife ||
-                width < CursorTrail.MinWidth || width > CursorTrail.MaxWidth) return;
-            Send("tune " + length + " " + width + "\n");
+            if (!Running || tune == null || !tune.IsValid()) return;
+            Send("tune " + tune + "\n");
         }
 
         /// <summary>Asks the helper to put the original pointers back. Any line it doesn't know means restore.</summary>

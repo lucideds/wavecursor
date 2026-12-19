@@ -1,0 +1,62 @@
+using System;
+using System.Globalization;
+
+namespace WaveCursor
+{
+    /// <summary>
+    /// Trail and click-effect options. They change live, without a new trial: the helper gets them in the payload
+    /// and later as "tune &lt;line&gt;". The line is eight whole numbers:
+    /// life (ms), width (%), opacity (%), fade, style, hue, rainbow, click.
+    /// </summary>
+    internal sealed class TrailTune
+    {
+        public const int MinOpacity = 10, MaxOpacity = 200, MinFade = 1, MaxFade = 3;
+        public const int StyleAuto = 0, StyleDots = 1, StyleRibbon = 2;
+        public const int ClickOff = 0, ClickRing = 1, ClickPulse = 2;
+
+        public int Life = CursorTrail.DefaultLife;     // ms
+        public int Width = CursorTrail.DefaultWidth;   // % of osu!wave's width
+        public int Opacity = 100;                      // % of osu!wave's opacity
+        public int Fade = 2;                           // 1 gentle, 2 normal (osu!wave), 3 quick
+        public int Style = StyleAuto;                  // skin texture if there is one, else dots; or dots; or ribbon
+        public int Hue;                                // degrees, applied to the dots, ribbon, texture and click effect
+        public bool Rainbow;                           // older parts of the trail move round the colour wheel
+        public int Click = ClickOff;                   // effect drawn where a mouse button goes down
+
+        public bool IsValid()
+        {
+            return Life >= CursorTrail.MinLife && Life <= CursorTrail.MaxLife &&
+                   Width >= CursorTrail.MinWidth && Width <= CursorTrail.MaxWidth &&
+                   Opacity >= MinOpacity && Opacity <= MaxOpacity && Fade >= MinFade && Fade <= MaxFade &&
+                   Style >= StyleAuto && Style <= StyleRibbon && Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
+                   Click >= ClickOff && Click <= ClickPulse;
+        }
+
+        public override string ToString()
+        {
+            return string.Join(" ", Life, Width, Opacity, Fade, Style, Hue, Rainbow ? 1 : 0, Click);
+        }
+
+        /// <summary>Anything but eight in-range whole numbers is an error.</summary>
+        public static TrailTune Parse(string line)
+        {
+            string[] parts = (line ?? "").Split(' ');
+            if (parts.Length != 8) throw new ArgumentException("tune");
+            var n = new int[8];
+            for (int i = 0; i < 8; i++)
+                if (!int.TryParse(parts[i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) throw new ArgumentException("tune");
+            if (n[6] != 0 && n[6] != 1) throw new ArgumentException("tune");
+            var tune = new TrailTune { Life = n[0], Width = n[1], Opacity = n[2], Fade = n[3], Style = n[4], Hue = n[5], Rainbow = n[6] == 1, Click = n[7] };
+            if (!tune.IsValid()) throw new ArgumentException("tune");
+            return tune;
+        }
+
+        public TrailTune Clone() { return (TrailTune)MemberwiseClone(); }
+
+        public bool SameLook(TrailTune other)
+        {
+            return Width == other.Width && Opacity == other.Opacity && Fade == other.Fade && Style == other.Style &&
+                   Hue == other.Hue && Rainbow == other.Rainbow;
+        }
+    }
+}

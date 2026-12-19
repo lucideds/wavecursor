@@ -103,7 +103,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(shape.ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 50 25\nkeep\n");
+                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2\nkeep\n");
                 helper.StandardInput.Flush();
                 Assert.Equal("active", helper.StandardOutput.ReadLine());
                 helper.StandardInput.Close();
@@ -116,7 +116,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(CursorShape.Default().ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 9999 1\n");
+                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0\n");
                 helper.StandardInput.Flush();
                 Assert.True(helper.WaitForExit(5000));
                 Assert.Equal(0, helper.ExitCode);
@@ -124,11 +124,34 @@ namespace WaveCursor.Tests
             // Out-of-range options in the payload are rejected before anything is applied.
             using (Process helper = Start("--check"))
             {
-                string payload = CursorShape.Default().ToPayload().Serialize().Replace("\n145 100\n", "\n9999 100\n");
+                string payload = CursorShape.Default().ToPayload().Serialize().Replace("\n145 100 100 2 0 0 0 0\n", "\n9999 100 100 2 0 0 0 0\n");
                 helper.StandardInput.Write(payload);
                 helper.StandardInput.Close();
                 Assert.True(helper.WaitForExit(5000));
                 Assert.Equal(6, helper.ExitCode);
+            }
+        }
+
+        [Fact]
+        public void CheckModeWithEveryCustomisation()
+        {
+            CursorShape shape = CursorShape.Default();
+            shape.Trail = true;
+            shape.Hue = 120; shape.Saturation = 50; shape.Brightness = -20; shape.Opacity = 80;
+            shape.Edge = Look.EdgeShadow; shape.Mirror = true; shape.Cycle = 3;
+            shape.AllPointers = true; shape.KeepText = true;
+            shape.TrailStyle = TrailTune.StyleRibbon; shape.TrailColour = CursorShape.ColourRainbow; shape.Click = TrailTune.ClickPulse;
+            using (Process helper = Start("--check"))
+            {
+                helper.StandardInput.Write(shape.ToPayload().Serialize());
+                helper.StandardInput.Flush();
+                Assert.Equal("trial", helper.StandardOutput.ReadLine());
+                helper.StandardInput.Write("keep\n");
+                helper.StandardInput.Flush();
+                Assert.Equal("active", helper.StandardOutput.ReadLine());
+                helper.StandardInput.Close();
+                Assert.True(helper.WaitForExit(5000));
+                Assert.Equal(0, helper.ExitCode);
             }
         }
 

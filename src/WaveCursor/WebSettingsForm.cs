@@ -69,6 +69,7 @@ namespace WaveCursor
             FitToPage();
             app.SettingsChanged += OnAppSettingsChanged;
             app.StartupChanged += OnStartupChanged;
+            app.SavedChanged += OnSavedChanged;
             DpiChanged += (s, e) => FitToPage();
             Load += async (s, e) => await Start();
         }
@@ -182,6 +183,8 @@ namespace WaveCursor
                     SendDraft();
                     OnSessionState();
                     SendStartup(null);
+                    SendSaved();
+                    SendHotkey(null);
                     break;
                 case "height":
                     cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));
@@ -203,6 +206,19 @@ namespace WaveCursor
                 case "keep": app.Session.Keep(); break;
                 case "restore": app.Session.Restore(); break;
                 case "close": Close(); break;
+                case "save":
+                    object name;
+                    string saveError = app.Save(m.TryGetValue("name", out name) ? name as string : null, Draft);
+                    if (saveError != null) Post("savedError", new Dictionary<string, object> { { "text", saveError } });
+                    break;
+                case "load":
+                    int load = Number(m, "index", -1);
+                    if (load >= 0 && load < app.Settings.Saved.Count) SetDraft(app.Settings.Saved[load].Cursor.Clone());
+                    break;
+                case "delete": app.DeleteSaved(Number(m, "index", -1)); break;
+                case "hotkey":
+                    SendHotkey(app.SetHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
+                    break;
                 case "startup":
                     // The app decides; the page redraws from what it reports back (StartupChanged → SendStartup).
                     object launch, apply;
@@ -242,14 +258,33 @@ namespace WaveCursor
             if (m.TryGetValue("corner", out corner) && corner is bool) Draft.Corner = (bool)corner;
             if (m.TryGetValue("trail", out trail) && trail is bool) Draft.Trail = (bool)trail;
             if (m.TryGetValue("allPointers", out all) && all is bool) Draft.AllPointers = (bool)all;
-            int length = Number(m, "trailLength", Draft.TrailLength), width = Number(m, "trailWidth", Draft.TrailWidth);
-            if (length >= CursorTrail.MinLife && length <= CursorTrail.MaxLife) Draft.TrailLength = length;
-            if (width >= CursorTrail.MinWidth && width <= CursorTrail.MaxWidth) Draft.TrailWidth = width;
-            int hue = Number(m, "hue", Draft.Hue);
-            if (hue >= CursorRenderer.MinHue && hue <= CursorRenderer.MaxHue) Draft.Hue = hue;
+            object keepText, mirror;
+            if (m.TryGetValue("keepText", out keepText) && keepText is bool) Draft.KeepText = (bool)keepText;
+            if (m.TryGetValue("mirror", out mirror) && mirror is bool) Draft.Mirror = (bool)mirror;
+            // Each value is taken only when it is in range; anything else keeps the current one.
+            Draft.TrailLength = InRange(m, "trailLength", Draft.TrailLength, CursorTrail.MinLife, CursorTrail.MaxLife);
+            Draft.TrailWidth = InRange(m, "trailWidth", Draft.TrailWidth, CursorTrail.MinWidth, CursorTrail.MaxWidth);
+            Draft.TrailOpacity = InRange(m, "trailOpacity", Draft.TrailOpacity, TrailTune.MinOpacity, TrailTune.MaxOpacity);
+            Draft.TrailFade = InRange(m, "trailFade", Draft.TrailFade, TrailTune.MinFade, TrailTune.MaxFade);
+            Draft.TrailStyle = InRange(m, "trailStyle", Draft.TrailStyle, TrailTune.StyleAuto, TrailTune.StyleRibbon);
+            Draft.TrailColour = InRange(m, "trailColour", Draft.TrailColour, CursorShape.ColourMatch, CursorShape.ColourRainbow);
+            Draft.TrailHue = InRange(m, "trailHue", Draft.TrailHue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
+            Draft.Click = InRange(m, "click", Draft.Click, TrailTune.ClickOff, TrailTune.ClickPulse);
+            Draft.Hue = InRange(m, "hue", Draft.Hue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
+            Draft.Saturation = InRange(m, "saturation", Draft.Saturation, CursorShape.MinLevel, CursorShape.MaxLevel);
+            Draft.Brightness = InRange(m, "brightness", Draft.Brightness, CursorShape.MinLevel, CursorShape.MaxLevel);
+            Draft.Opacity = InRange(m, "opacity", Draft.Opacity, CursorShape.MinOpacity, 100);
+            Draft.Edge = InRange(m, "edge", Draft.Edge, Look.EdgeNone, Look.EdgeShadow);
+            Draft.Cycle = InRange(m, "cycle", Draft.Cycle, 0, CursorShape.MaxCycleSeconds);
             EndChangedSession();
             app.SyncTrail();
             app.SaveTrailOf(Draft);
+        }
+
+        static int InRange(Dictionary<string, object> m, string key, int current, int min, int max)
+        {
+            int v = Number(m, key, current);
+            return v >= min && v <= max ? v : current;
         }
 
         void EndChangedSession()
@@ -266,11 +301,34 @@ namespace WaveCursor
                         { "name", Draft.Name }, { "size", Draft.Size }, { "x", Draft.X }, { "y", Draft.Y },
                         { "corner", Draft.Corner }, { "trail", Draft.Trail },
                         { "trailLength", Draft.TrailLength }, { "trailWidth", Draft.TrailWidth },
-                        { "allPointers", Draft.AllPointers }, { "hue", Draft.Hue },
+                        { "allPointers", Draft.AllPointers }, { "keepText", Draft.KeepText },
+                        { "hue", Draft.Hue }, { "saturation", Draft.Saturation }, { "brightness", Draft.Brightness },
+                        { "opacity", Draft.Opacity }, { "edge", Draft.Edge }, { "mirror", Draft.Mirror }, { "cycle", Draft.Cycle },
+                        { "trailOpacity", Draft.TrailOpacity }, { "trailFade", Draft.TrailFade }, { "trailStyle", Draft.TrailStyle },
+                        { "trailColour", Draft.TrailColour }, { "trailHue", Draft.TrailHue }, { "click", Draft.Click },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
                         { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
                     } },
             });
+        }
+
+        /// <summary>Shows <paramref name="shape"/> in the editor (a saved cursor picked from the tray).</summary>
+        public void LoadDraft(CursorShape shape)
+        {
+            Draft = shape;
+            SendDraft();
+        }
+
+        void OnSavedChanged(object sender, EventArgs e) { SendSaved(); }
+
+        void SendSaved()
+        {
+            Post("saved", new Dictionary<string, object> { { "names", app.Settings.Saved.Select(c => c.Name).ToArray() } });
+        }
+
+        void SendHotkey(string error)
+        {
+            Post("hotkey", new Dictionary<string, object> { { "text", app.HotkeyText }, { "error", error } });
         }
 
         void SetDraft(CursorShape shape)
@@ -360,6 +418,7 @@ namespace WaveCursor
             {
                 app.SettingsChanged -= OnAppSettingsChanged;
                 app.StartupChanged -= OnStartupChanged;
+                app.SavedChanged -= OnSavedChanged;
                 web.Dispose();
             }
             base.Dispose(disposing);

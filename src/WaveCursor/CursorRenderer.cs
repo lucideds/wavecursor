@@ -20,6 +20,26 @@ namespace WaveCursor
         }
     }
 
+    /// <summary>How the cursor image is changed after drawing. Every field changes the pointer, so it needs a new trial.</summary>
+    internal sealed class Look
+    {
+        public const int EdgeNone = 0, EdgeDark = 1, EdgeLight = 2, EdgeShadow = 3;
+        public int Hue, Saturation, Brightness, Opacity = 100, Edge;
+        public bool Mirror;
+
+        public bool IsPlain
+        {
+            get { return Hue % 360 == 0 && Saturation == 0 && Brightness == 0 && Opacity >= 100 && Edge == EdgeNone && !Mirror; }
+        }
+
+        /// <summary>An outline or shadow needs room round the image: about 1/16 of the size.</summary>
+        public int Pad(int size) { return Edge == EdgeNone ? 0 : Math.Max(1, (int)Math.Floor(size / 16.0 + .5)); }
+
+        /// <summary>The pixel hotspot for a point given as a fraction of the original (unmirrored, unpadded) image.</summary>
+        public int HotX(int size, double fraction) { int pad = Pad(size); return pad + CursorResource.Hotspot(size - 2 * pad, Mirror ? 1 - fraction : fraction); }
+        public int HotY(int size, double fraction) { int pad = Pad(size); return pad + CursorResource.Hotspot(size - 2 * pad, fraction); }
+    }
+
     /// <summary>Port of render() in osu!wave src/cursor.js.</summary>
     internal static class CursorRenderer
     {
@@ -42,15 +62,12 @@ namespace WaveCursor
         /// Renders a trail texture at 64×64. The helper loads it into a Format32bppPArgb bitmap,
         /// so these bytes are premultiplied.
         /// </summary>
-        public static byte[] RenderTail(CursorArt art, int hue = 0)
+        public static byte[] RenderTail(CursorArt art)
         {
             using (Bitmap bitmap = Draw(art, 64, null, 1, PixelFormat.Format32bppArgb))
             {
-                Pixels straight = Read(bitmap, PixelFormat.Format32bppArgb);
-                RequireVisible(straight);
-                if (hue == 0) return Read(bitmap, PixelFormat.Format32bppPArgb).Bgra;
-                using (Bitmap shifted = ToBitmap(ShiftHue(straight, hue)))
-                    return Read(shifted, PixelFormat.Format32bppPArgb).Bgra;
+                RequireVisible(Read(bitmap, PixelFormat.Format32bppArgb));
+                return Read(bitmap, PixelFormat.Format32bppPArgb).Bgra;
             }
         }
 
@@ -59,51 +76,139 @@ namespace WaveCursor
         public static readonly Color DotColor = Color.FromArgb(255, 128, 171);
 
         /// <summary>
-        /// Rotates the hue of straight-alpha pixels by <paramref name="degrees"/>, keeping saturation and
-        /// lightness (HSL). Same maths as shiftHue() in web/editor.js, so the preview matches.
+        /// Draws <paramref name="art"/> with the look applied: mirrored, recoloured, outlined or shadowed, faded.
+        /// The same steps as look() in web/editor.js, so the preview matches Windows. Throws when nearly invisible.
         /// </summary>
+        public static Pixels Render(CursorArt art, int size, Look look)
+        {
+            if (look == null || look.IsPlain) return Render(art, size);
+            int pad = look.Pad(size), inner = size - 2 * pad;
+            Pixels drawn = Render(art, inner);
+            var d = new byte[size * size * 4];
+            for (int y = 0; y < inner; y++)
+                for (int x = 0; x < inner; x++)
+                {
+                    int from = (y * inner + (look.Mirror ? inner - 1 - x : x)) * 4, to = ((y + pad) * size + x + pad) * 4;
+                    Buffer.BlockCopy(drawn.Bgra, from, d, to, 4);
+                }
+            Adjust(d, look.Hue, look.Saturation, look.Brightness);
+            if (look.Edge != Look.EdgeNone) Edge(d, size, pad, look.Edge);
+            if (look.Opacity < 100)
+                for (int i = 3; i < d.Length; i += 4) d[i] = (byte)Math.Floor(d[i] * look.Opacity / 100.0 + .5);
+            var pixels = new Pixels(size, d);
+            RequireVisible(pixels);
+            return pixels;
+        }
+
+        /// <summary>Rotates the hue of straight-alpha pixels, keeping HSL saturation and lightness.</summary>
         public static Pixels ShiftHue(Pixels pixels, int degrees)
         {
             if (degrees % 360 == 0) return pixels;
             byte[] d = (byte[])pixels.Bgra.Clone();
-            for (int i = 0; i < d.Length; i += 4)
-            {
-                if (d[i + 3] == 0) continue;
-                byte r, g, b;
-                Rotate(d[i + 2], d[i + 1], d[i], degrees, out r, out g, out b);
-                d[i] = b; d[i + 1] = g; d[i + 2] = r;
-            }
+            Adjust(d, degrees, 0, 0);
             return new Pixels(pixels.Size, d);
+        }
+
+        /// <summary>Rotates the hue of straight-alpha BGRA bytes in place, from <paramref name="offset"/> for <paramref name="count"/> bytes.</summary>
+        public static void ShiftHue(byte[] bgra, int offset, int count, int degrees)
+        {
+            for (int i = offset; i < offset + count; i += 4)
+                if (bgra[i + 3] != 0) Adjust(bgra, i, degrees, 0, 0);
         }
 
         public static Color ShiftHue(Color color, int degrees)
         {
-            byte r, g, b;
-            Rotate(color.R, color.G, color.B, degrees, out r, out g, out b);
-            return Color.FromArgb(color.A, r, g, b);
+            var d = new byte[] { color.B, color.G, color.R, 255 };
+            Adjust(d, 0, degrees, 0, 0);
+            return Color.FromArgb(color.A, d[2], d[1], d[0]);
         }
 
-        static void Rotate(byte red, byte green, byte blue, int degrees, out byte r, out byte g, out byte b)
+        /// <summary>Hue (degrees), saturation and brightness (−100…100 %) on straight-alpha BGRA, in place.</summary>
+        static void Adjust(byte[] d, int hue, int saturation, int brightness)
         {
-            double rf = red / 255.0, gf = green / 255.0, bf = blue / 255.0;
-            double max = Math.Max(rf, Math.Max(gf, bf)), min = Math.Min(rf, Math.Min(gf, bf));
-            double l = (max + min) / 2, c = max - min;
-            if (c == 0) { r = red; g = green; b = blue; return; } // grey has no hue
-            double h = max == rf ? (gf - bf) / c % 6 : max == gf ? (bf - rf) / c + 2 : (rf - gf) / c + 4;
-            h = ((h * 60 + degrees) % 360 + 360) % 360;
-            // HSL → RGB with the same chroma and lightness.
-            double x = c * (1 - Math.Abs(h / 60 % 2 - 1)), m = l - c / 2;
-            double r1, g1, b1;
+            if (hue % 360 == 0 && saturation == 0 && brightness == 0) return;
+            for (int i = 0; i < d.Length; i += 4)
+                if (d[i + 3] != 0) Adjust(d, i, hue, saturation, brightness);
+        }
+
+        static void Adjust(byte[] d, int i, int hue, int saturation, int brightness)
+        {
+            double r = d[i + 2] / 255.0, g = d[i + 1] / 255.0, b = d[i] / 255.0;
+            double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+            double l = (max + min) / 2, c = max - min, h = 0, s = 0;
+            if (c > 0)
+            {
+                s = c / (1 - Math.Abs(2 * l - 1));
+                h = max == r ? (g - b) / c % 6 : max == g ? (b - r) / c + 2 : (r - g) / c + 4;
+                h = ((h * 60 + hue) % 360 + 360) % 360;
+                s = Math.Min(1, Math.Max(0, s * (1 + saturation / 100.0)));
+            }
+            double k = brightness / 100.0;
+            l = k > 0 ? l + (1 - l) * k : l * (1 + k);
+            c = (1 - Math.Abs(2 * l - 1)) * s;
+            double x = c * (1 - Math.Abs(h / 60 % 2 - 1)), m = l - c / 2, r1, g1, b1;
             if (h < 60) { r1 = c; g1 = x; b1 = 0; }
             else if (h < 120) { r1 = x; g1 = c; b1 = 0; }
             else if (h < 180) { r1 = 0; g1 = c; b1 = x; }
             else if (h < 240) { r1 = 0; g1 = x; b1 = c; }
             else if (h < 300) { r1 = x; g1 = 0; b1 = c; }
             else { r1 = c; g1 = 0; b1 = x; }
-            r = Byte(r1 + m); g = Byte(g1 + m); b = Byte(b1 + m);
+            d[i + 2] = Byte(r1 + m); d[i + 1] = Byte(g1 + m); d[i] = Byte(b1 + m);
         }
 
-        static byte Byte(double v) { return (byte)Math.Max(0, Math.Min(255, Math.Round(v * 255))); }
+        static byte Byte(double v) { return (byte)Math.Max(0, Math.Min(255, Math.Floor(v * 255 + .5))); }
+
+        /// <summary>Puts an outline (grown alpha) or a soft drop shadow under the image, inside its padding.</summary>
+        static void Edge(byte[] d, int n, int pad, int edge)
+        {
+            var under = new double[n * n];
+            if (edge == Look.EdgeShadow)
+            {
+                var moved = new double[n * n];
+                for (int y = pad; y < n; y++)
+                    for (int x = pad; x < n; x++) moved[y * n + x] = d[((y - pad) * n + x - pad) * 4 + 3] / 255.0;
+                int r = Math.Max(1, pad / 2);
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        double sum = 0;
+                        int count = 0;
+                        for (int dy = -r; dy <= r; dy++)
+                            for (int dx = -r; dx <= r; dx++)
+                            {
+                                int yy = y + dy, xx = x + dx;
+                                if (yy >= 0 && yy < n && xx >= 0 && xx < n) sum += moved[yy * n + xx];
+                                count++;
+                            }
+                        under[y * n + x] = sum / count * .55;
+                    }
+            }
+            else
+            {
+                int reach = pad * pad + pad;
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        double best = 0;
+                        for (int dy = -pad; dy <= pad && best < 1; dy++)
+                            for (int dx = -pad; dx <= pad; dx++)
+                            {
+                                int yy = y + dy, xx = x + dx;
+                                if (dx * dx + dy * dy > reach || yy < 0 || yy >= n || xx < 0 || xx >= n) continue;
+                                best = Math.Max(best, d[(yy * n + xx) * 4 + 3] / 255.0);
+                            }
+                        under[y * n + x] = best;
+                    }
+            }
+            byte shade = edge == Look.EdgeLight ? (byte)245 : edge == Look.EdgeDark ? (byte)18 : (byte)0;
+            for (int p = 0, i = 0; p < under.Length; p++, i += 4)
+            {
+                double a = d[i + 3] / 255.0, u = under[p] * (1 - a), total = a + u;
+                if (total <= 0) continue;
+                for (int ch = 0; ch < 3; ch++) d[i + ch] = Byte((d[i + ch] / 255.0 * a + shade / 255.0 * u) / total);
+                d[i + 3] = Byte(total);
+            }
+        }
 
         public static Bitmap Draw(CursorArt art, int size, CursorArt middle, double middleRatio, PixelFormat format)
         {

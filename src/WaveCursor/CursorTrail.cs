@@ -2,7 +2,8 @@
 //
 // Optional, non-activating Windows trail, hidden over the owner's own windows
 // (the settings window has its own preview). Only keep the last Life ms of motion
-// (145 by default), never track mouse clicks.
+// (145 by default). With a click effect on, poll whether a mouse button is down
+// (GetAsyncKeyState, no hook) and draw a short ring there; nothing is recorded.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -35,6 +36,7 @@ sealed class CursorTrail : IDisposable {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window,IntPtr dst,ref Point point,ref Size size,
         IntPtr src,ref Point origin,int key,ref Blend blend,int flags);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -45,12 +47,19 @@ sealed class CursorTrail : IDisposable {
 
     struct Sample { public Point point; public long at; }
     readonly List<Sample> path = new List<Sample>();
+    // Click effects: where a button went down, and when. Each lasts RippleMs.
+    const int RippleMs = 350;
+    readonly List<Sample> ripples = new List<Sample>();
+    bool buttonDown, overOwner;
     readonly IntPtr[] ours; // the pointers this session replaced: the trail shows only while one is visible
     readonly uint owner;
     double width;
     readonly byte[] texture;
-    readonly Color dot;
+    TrailTune tune = new TrailTune();
     readonly Bitmap[] stamps = new Bitmap[32];
+    readonly Color[] colours = new Color[32]; // per strength level: the dot, ribbon and ripple colour
+    bool UseTexture { get { return texture != null && tune.Style == TrailTune.StyleAuto; } }
+    bool Ribbon { get { return tune.Style == TrailTune.StyleRibbon; } }
     NativeWindow window;
     bool visible;
     Point last;
@@ -58,13 +67,35 @@ sealed class CursorTrail : IDisposable {
     Bitmap surface;
     Graphics paint;
 
-    public CursorTrail(uint owner,IntPtr[] ours,int size,byte[] texture,Color dot) {
+    public CursorTrail(uint owner,IntPtr[] ours,int size,byte[] texture) {
         this.owner = owner;
-        this.dot = dot;
         this.ours = ours;
         this.texture = texture;
         this.size = size;
-        width = size*(texture == null ? .21 : .65);
+        width = size*(UseTexture ? .65 : .21);
+    }
+    /// <summary>Premultiplied 64×64 texture with its hue turned by <paramref name="degrees"/>.</summary>
+    static byte[] Shifted(byte[] premultiplied,int degrees) {
+        byte[] d = (byte[])premultiplied.Clone();
+        if (degrees%360 == 0) return d;
+        for (int i=0;i<d.Length;i+=4) {
+            int a = d[i+3];
+            if (a == 0) continue;
+            for (int c=0;c<3;c++) d[i+c] = (byte)Math.Min(255,(d[i+c]*255+a/2)/a);
+        }
+        CursorRenderer.ShiftHue(d,0,d.Length,degrees);
+        for (int i=0;i<d.Length;i+=4) {
+            int a = d[i+3];
+            for (int c=0;c<3;c++) d[i+c] = (byte)((d[i+c]*a+127)/255);
+        }
+        return d;
+    }
+    static Bitmap TextureBitmap(byte[] premultiplied) {
+        var source = new Bitmap(64,64,PixelFormat.Format32bppPArgb);
+        BitmapData bits = source.LockBits(new Rectangle(0,0,64,64),ImageLockMode.WriteOnly,source.PixelFormat);
+        try { Marshal.Copy(premultiplied,0,bits.Scan0,premultiplied.Length); }
+        finally { source.UnlockBits(bits); }
+        return source;
     }
     void Prepare() {
         // WS_POPUP, WS_EX_LAYERED | TRANSPARENT | NOACTIVATE | TOOLWINDOW | TOPMOST.
@@ -72,30 +103,35 @@ sealed class CursorTrail : IDisposable {
         window.CreateHandle(new CreateParams { Style=unchecked((int)0x80000000), ExStyle=0x080800A8 });
         dc = CreateCompatibleDC(IntPtr.Zero);
         if (dc == IntPtr.Zero) throw new InvalidOperationException();
-        using (Bitmap source = new Bitmap(64,64,PixelFormat.Format32bppPArgb)) {
-            if (texture != null) {
-                BitmapData bits = source.LockBits(new Rectangle(0,0,64,64),ImageLockMode.WriteOnly,source.PixelFormat);
-                try { Marshal.Copy(texture,0,bits.Scan0,texture.Length); }
-                finally { source.UnlockBits(bits); }
-            }
-            // Precompute the same size and opacity curve as the renderer.
+        // Precompute the same size, opacity and colour curve as the renderer. Level i is strength (i+1)/32:
+        // the newest part of the trail is the strongest. A rainbow trail turns older levels round the wheel.
+        var textures = new Dictionary<int,Bitmap>();
+        try {
             for (int i=0;i<stamps.Length;i++) {
                 double strength = (i+1.0)/stamps.Length;
+                int hue = tune.Hue + (tune.Rainbow ? (int)Math.Round((1-strength)*300) : 0);
+                colours[i] = CursorRenderer.ShiftHue(CursorRenderer.DotColor,hue);
+                if (Ribbon) continue;
                 int n = Math.Max(1,(int)Math.Round(width*(.32+.68*strength)));
-                float alpha = (float)(strength*strength*(texture == null ? .4 : .53));
+                float alpha = (float)Math.Min(1,Math.Pow(strength,tune.Fade)*(UseTexture ? .53 : .4)*tune.Opacity/100.0);
                 stamps[i] = new Bitmap(n,n,PixelFormat.Format32bppPArgb);
                 using (Graphics g = Graphics.FromImage(stamps[i])) {
-                    if (texture == null) {
+                    if (!UseTexture) {
                         g.SmoothingMode = SmoothingMode.AntiAlias;
-                        using (Brush brush = new SolidBrush(Color.FromArgb((int)(255*alpha),dot.R,dot.G,dot.B)))
+                        using (Brush brush = new SolidBrush(Color.FromArgb((int)(255*alpha),colours[i])))
                             g.FillEllipse(brush,0,0,n,n);
                     } else using (ImageAttributes options = new ImageAttributes()) {
+                        int key = ((hue%360)+360)%360;
+                        Bitmap source;
+                        if (!textures.TryGetValue(key,out source)) textures[key] = source = TextureBitmap(Shifted(texture,key));
                         options.SetColorMatrix(new ColorMatrix { Matrix33=alpha });
                         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
                         g.DrawImage(source,new Rectangle(0,0,n,n),0,0,64,64,GraphicsUnit.Pixel,options);
                     }
                 }
             }
+        } finally {
+            foreach (Bitmap b in textures.Values) b.Dispose();
         }
     }
 
@@ -120,16 +156,22 @@ sealed class CursorTrail : IDisposable {
         surface = new Bitmap(w,h,w*4,PixelFormat.Format32bppPArgb,pixels);
         paint = Graphics.FromImage(surface);
     }
+    double RippleReach { get { return size*.8+Math.Max(2,size/12.0); } }
     void Paint(long now,bool show) {
         if (window == null) Prepare();
-        int pad = (int)Math.Ceiling(width/2)+1;
-        Point tip = path[path.Count-1].point;
+        int pad = (int)Math.Ceiling(Math.Max(width/2,ripples.Count>0 ? RippleReach : 0))+1;
+        var points = new List<Point>();
+        foreach (Sample s in path) points.Add(s.point);
+        foreach (Sample r in ripples) points.Add(r.point);
+        Point tip = points[points.Count-1];
         int x=tip.X, y=tip.Y, right=x, bottom=y;
-        for (int i=path.Count-2;i>=0;i--) {
-            Point p = path[i].point;
+        for (int i=points.Count-2;i>=0;i--) {
+            Point p = points[i];
             if (Math.Max(right,p.X)-Math.Min(x,p.X)+2*pad>Limit ||
                 Math.Max(bottom,p.Y)-Math.Min(y,p.Y)+2*pad>Limit) {
-                path.RemoveRange(0,i+1);
+                // Too far from the newest point: drop the older trail (and any ripple left that far behind).
+                if (i<path.Count) path.RemoveRange(0,i+1);
+                else ripples.RemoveRange(0,i-path.Count+1);
                 break;
             }
             x=Math.Min(x,p.X); y=Math.Min(y,p.Y);
@@ -142,13 +184,28 @@ sealed class CursorTrail : IDisposable {
         paint.CompositingMode = CompositingMode.SourceCopy;
         paint.FillRectangle(Brushes.Transparent,0,0,size.Width,size.Height);
         paint.CompositingMode = CompositingMode.SourceOver;
+        if (path.Count>0) {
+            if (Ribbon) PaintRibbon(now,pos);
+            else PaintStamps(now,pos);
+        }
+        PaintRipples(now,pos);
+        paint.Flush();
+        // A ribbon is drawn solid (no dark joins where segments overlap), then faded as a whole.
+        byte alpha = Ribbon ? (byte)Math.Min(255,Math.Round(255*.6*tune.Opacity/100)) : (byte)255;
+        Blend blend = new Blend { alpha=alpha, format=1 };
+        if (!UpdateLayeredWindow(window.Handle,IntPtr.Zero,ref pos,ref size,dc,ref origin,0,ref blend,2))
+            throw new InvalidOperationException();
+        if (show && !visible) { ShowWindow(window.Handle,4); visible=true; }
+    }
+    int Level(double age) { return (int)Math.Round(stamps.Length*(1-age/Life)); }
+    void PaintStamps(long now,Point pos) {
         Sample previous = path[0];
         foreach (Sample s in path) {
             double dx=s.point.X-previous.point.X, dy=s.point.Y-previous.point.Y;
             int steps = Math.Max(1,(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)/Math.Max(1,width*.12)));
             for (int j=1;j<=steps;j++) {
                 double f=(double)j/steps, age=now-previous.at-(s.at-previous.at)*f;
-                int level=(int)Math.Round(stamps.Length*(1-age/Life));
+                int level=Level(age);
                 if (level<=0) continue;
                 Bitmap stamp=stamps[level-1];
                 int left=(int)Math.Round(previous.point.X+dx*f-pos.X)-stamp.Width/2;
@@ -157,56 +214,104 @@ sealed class CursorTrail : IDisposable {
             }
             previous=s;
         }
-        paint.Flush();
-        Blend blend = new Blend { alpha=255, format=1 };
-        if (!UpdateLayeredWindow(window.Handle,IntPtr.Zero,ref pos,ref size,dc,ref origin,0,ref blend,2))
-            throw new InvalidOperationException();
-        if (show && !visible) { ShowWindow(window.Handle,4); visible=true; }
+    }
+    void PaintRibbon(long now,Point pos) {
+        paint.SmoothingMode = SmoothingMode.AntiAlias;
+        Sample previous = path[0];
+        double px=previous.point.X-pos.X, py=previous.point.Y-pos.Y;
+        foreach (Sample s in path) {
+            double dx=s.point.X-previous.point.X, dy=s.point.Y-previous.point.Y;
+            int steps = Math.Max(1,(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)/Math.Max(1,width*.5)));
+            for (int j=1;j<=steps;j++) {
+                double f=(double)j/steps, age=now-previous.at-(s.at-previous.at)*f;
+                double nx=previous.point.X+dx*f-pos.X, ny=previous.point.Y+dy*f-pos.Y;
+                int level=Level(age);
+                if (level>0) {
+                    // The tail tapers to nothing; the fade setting makes it narrow sooner.
+                    float d=(float)(width*Math.Pow((double)level/stamps.Length,tune.Fade/2.0));
+                    using (Pen pen = new Pen(colours[level-1],Math.Max(1,d)) { StartCap=LineCap.Round, EndCap=LineCap.Round })
+                        paint.DrawLine(pen,(float)px,(float)py,(float)nx,(float)ny);
+                }
+                px=nx; py=ny;
+            }
+            previous=s;
+        }
+    }
+    void PaintRipples(long now,Point pos) {
+        if (ripples.Count==0) return;
+        paint.SmoothingMode = SmoothingMode.AntiAlias;
+        Color colour = colours[stamps.Length-1];
+        foreach (Sample r in ripples) {
+            double t = Math.Min(1,(now-r.at)/(double)RippleMs), ease = 1-(1-t)*(1-t);
+            float radius = (float)(size*(.2+.6*ease)), cx = r.point.X-pos.X, cy = r.point.Y-pos.Y;
+            int alpha = (int)Math.Round(255*(1-t)*(tune.Click==TrailTune.ClickPulse ? .45 : .9));
+            if (alpha<=0) continue;
+            if (tune.Click==TrailTune.ClickPulse)
+                using (Brush brush = new SolidBrush(Color.FromArgb(alpha,colour)))
+                    paint.FillEllipse(brush,cx-radius,cy-radius,2*radius,2*radius);
+            else using (Pen pen = new Pen(Color.FromArgb(alpha,colour),(float)Math.Max(2,size/12.0)))
+                paint.DrawEllipse(pen,cx-radius,cy-radius,2*radius,2*radius);
+        }
     }
     void Hide() {
         path.Clear();
+        ripples.Clear();
         if (visible) { ShowWindow(window.Handle,0); visible=false; }
         if (surface != null && (surface.Width > Keep || surface.Height > Keep)) ClearSurface();
     }
-    public int Tick(long now) {
+    /// <summary>One frame. Returns how long to wait before the next one (ms).</summary>
+    public int Tick(long now,bool trailOn) {
         if (window != null) Application.DoEvents();
+        bool clicks = tune.Click != TrailTune.ClickOff;
         CursorInfo info = new CursorInfo { size=Marshal.SizeOf(typeof(CursorInfo)) };
         if (!GetCursorInfo(ref info) || info.flags!=1 || Array.IndexOf(ours,info.cursor)<0) {
             Hide();
-            return 25;
+            buttonDown = clicks && ButtonDown();
+            return clicks ? 20 : 25;
         }
         while (path.Count>0 && now-path[0].at>=Life) path.RemoveAt(0);
+        while (ripples.Count>0 && now-ripples[0].at>=RippleMs) ripples.RemoveAt(0);
         if (last!=info.position) {
             last=info.position;
             uint pid;
-            if (GetWindowThreadProcessId(WindowFromPoint(last),out pid)==0 || pid==owner) {
+            overOwner = GetWindowThreadProcessId(WindowFromPoint(last),out pid)==0 || pid==owner;
+            if (overOwner) {
                 Hide();
+                buttonDown = clicks && ButtonDown();
                 return 16;
             }
-            path.Add(new Sample { point=last, at=now });
+            if (trailOn) path.Add(new Sample { point=last, at=now });
         }
-        if (path.Count==0) { Hide(); return 24; }
+        if (clicks) {
+            bool down = ButtonDown();
+            if (down && !buttonDown && !overOwner) ripples.Add(new Sample { point=info.position, at=now });
+            buttonDown = down;
+        }
+        if (!trailOn) path.Clear();
+        if (path.Count==0 && ripples.Count==0) { Hide(); return clicks ? 16 : 24; }
         Paint(now,true);
         return 10;
     }
-    /// <summary>Changes length (ms) and width (% of osu!wave's) live. A new width needs new stamps.</summary>
-    public void Tune(int life,int widthPercent) {
-        if (life<MinLife || life>MaxLife || widthPercent<MinWidth || widthPercent>MaxWidth) throw new ArgumentException();
-        Life = life;
-        double next = size*(texture == null ? .21 : .65)*widthPercent/100.0;
-        if (next != width) {
-            width = next;
-            Suspend(); // stamps are rebuilt at the new width on the next frame
-        }
+    static bool ButtonDown() { return ((GetAsyncKeyState(1)|GetAsyncKeyState(2)) & 0x8000) != 0; }
+    /// <summary>Changes the options live. Anything but the length needs new stamps.</summary>
+    public void Tune(TrailTune next) {
+        if (next == null || !next.IsValid()) throw new ArgumentException();
+        Life = next.Life;
+        bool redraw = !tune.SameLook(next);
+        tune = next.Clone();
+        width = size*(UseTexture ? .65 : .21)*tune.Width/100.0;
+        if (redraw) Suspend(); // stamps are rebuilt on the next frame
     }
     // Exercise handles, alpha and drawing without showing a window or sampling the desktop.
     public void Verify() {
         path.Add(new Sample { point=new Point(-74,1), at=0 });
         path.Add(new Sample { point=new Point(80,30), at=32 });
         Paint(32,false);
-        if (surface.GetPixel(0,0).A!=0 || (texture==null && surface.GetPixel(77+(int)Math.Ceiling(width/2)+1,16+(int)Math.Ceiling(width/2)).A==0))
+        if (surface.GetPixel(0,0).A!=0 || (!UseTexture && surface.GetPixel(77+(int)Math.Ceiling(width/2)+1,16+(int)Math.Ceiling(width/2)).A==0))
             throw new InvalidOperationException();
         Paint(144,false);
+        ripples.Add(new Sample { point=new Point(80,30), at=140 });
+        Paint(200,false);
         Hide();
     }
     // Drop the HWND before blocking on the pipe with no message pump.
@@ -218,6 +323,7 @@ sealed class CursorTrail : IDisposable {
         for (int i=0;i<stamps.Length;i++) {
             if (stamps[i]!=null) { stamps[i].Dispose(); stamps[i]=null; }
         }
+        buttonDown = false;
         if (window.Handle!=IntPtr.Zero) window.DestroyHandle();
         window=null;
     }
