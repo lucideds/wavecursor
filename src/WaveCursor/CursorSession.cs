@@ -152,14 +152,18 @@ namespace WaveCursor
                 replacement = IntPtr.Zero; // Windows consumes the handle.
                 if (!applied) throw new InvalidOperationException();
             }
+            public bool Applied { get { return applied; } }
+            /// <summary>
+            /// Puts the saved copy back. CopyImage keeps only the first frame of an animated pointer, so the caller
+            /// reloads the user's scheme afterwards; the copies are what stays if that fails.
+            /// </summary>
             public void Dispose()
             {
                 Forget();
                 if (replacement != IntPtr.Zero) DestroyCursor(replacement);
                 if (applied)
                 {
-                    if (!SetSystemCursor(saved, id) && !ResetPointers())
-                        throw new InvalidOperationException();
+                    if (!SetSystemCursor(saved, id)) throw new InvalidOperationException();
                 }
                 else if (saved != IntPtr.Zero) DestroyCursor(saved);
             }
@@ -285,10 +289,13 @@ namespace WaveCursor
                 DeleteQuietly(handAni);
                 // Put every pointer back, even if one of them fails.
                 Exception failure = null;
+                bool replaced = pointers.Any(p => p.Applied);
                 for (int i = pointers.Count - 1; i >= 0; i--)
                 {
                     try { pointers[i].Dispose(); } catch (Exception e) { failure = e; }
                 }
+                // The saved copies are still images: reload the scheme so busy pointers move again.
+                if (replaced && ResetPointers()) failure = null;
                 if (failure != null) throw failure;
             }
         }

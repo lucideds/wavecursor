@@ -301,24 +301,58 @@ namespace WaveCursor
             }
         }
 
-        bool IsValid()
+        /// <summary>
+        /// Something in the file couldn't be read or used, so these settings hold less than it does.
+        /// The first <see cref="Save"/> then keeps a copy of the file before replacing it.
+        /// </summary>
+        internal bool Incomplete { get; private set; }
+
+        static AppSettings Unreadable() { return new AppSettings { Incomplete = true }; }
+
+        /// <summary>Puts defaults in place of invalid values and drops invalid saved cursors, keeping everything else.</summary>
+        void Repair()
         {
-            return Version == 1 && Applied != null && Applied.IsValid() && StableRoots != null && StableRoots.Count <= 32 &&
-                   StableRoots.All(r => !string.IsNullOrWhiteSpace(r) && r.Length < 1024) && Language != null &&
-                   Saved != null && Saved.Count <= MaxSaved && Saved.All(c => c != null && c.IsValid()) &&
-                   HotkeyModifiers >= 0 && HotkeyModifiers <= 15 && HotkeyKey >= 0 && HotkeyKey <= 255;
+            if (Applied == null || !Applied.IsValid())
+            {
+                Applied = CursorShape.Default();
+                KeptOnce = false; // the cursor that was kept is gone, so nothing may skip the trial
+                Incomplete = true;
+            }
+            if (StableRoots == null) { StableRoots = new List<string>(); Incomplete = true; }
+            if (Saved == null) { Saved = new List<SavedCursor>(); Incomplete = true; }
+            int dropped = StableRoots.RemoveAll(r => string.IsNullOrWhiteSpace(r) || r.Length >= 1024) +
+                          Saved.RemoveAll(c => c == null || !c.IsValid());
+            if (StableRoots.Count > 32) { StableRoots.RemoveRange(32, StableRoots.Count - 32); dropped++; }
+            if (Saved.Count > MaxSaved) { Saved.RemoveRange(MaxSaved, Saved.Count - MaxSaved); dropped++; }
+            if (dropped > 0) Incomplete = true;
+            if (Language == null) Language = "auto";
+            if (HotkeyModifiers < 0 || HotkeyModifiers > 15 || HotkeyKey < 0 || HotkeyKey > 255) { HotkeyModifiers = HotkeyKey = 0; Incomplete = true; }
+            if (LastUpdateCheck < 0 || LastUpdateCheck > DateTime.MaxValue.Ticks) LastUpdateCheck = 0;
         }
 
-        /// <summary>Any missing, corrupt or out-of-range file gives defaults.</summary>
+        /// <summary>
+        /// A missing file gives defaults, and so does one that is corrupt or stays locked, but those are marked
+        /// <see cref="Incomplete"/>. A readable file loses only its invalid parts.
+        /// </summary>
         public static AppSettings Load(string path = null)
         {
-            try
+            path = path ?? DefaultPath;
+            for (int attempt = 0; ; attempt++)
             {
-                byte[] json = File.ReadAllBytes(path ?? DefaultPath);
-                if (json.Length > 32 * 1024 * 1024) return new AppSettings(); // room for every saved cursor
-                return Parse(json);
+                try
+                {
+                    byte[] json = File.ReadAllBytes(path);
+                    return json.Length > 32 * 1024 * 1024 ? Unreadable() : Parse(json); // room for every saved cursor
+                }
+                catch (FileNotFoundException) { return new AppSettings(); }
+                catch (DirectoryNotFoundException) { return new AppSettings(); }
+                catch (Exception)
+                {
+                    // Probably held for a moment by a virus scanner, backup or sync tool.
+                    if (attempt >= 5) return Unreadable();
+                    System.Threading.Thread.Sleep(100);
+                }
             }
-            catch { return new AppSettings(); }
         }
 
         internal static AppSettings Parse(byte[] json)
@@ -328,13 +362,18 @@ namespace WaveCursor
                 using (var stream = new MemoryStream(json))
                 {
                     var settings = (AppSettings)Serializer().ReadObject(stream);
-                    return settings != null && settings.IsValid() ? settings : new AppSettings();
+                    if (settings == null || settings.Version != 1) return Unreadable();
+                    settings.Repair();
+                    return settings;
                 }
             }
-            catch { return new AppSettings(); }
+            catch { return Unreadable(); }
         }
 
-        /// <summary>Writes to a temp file, then swaps it in, so a crash never leaves half a file.</summary>
+        /// <summary>
+        /// Writes to a temp file, then swaps it in, so a crash never leaves half a file. A file that couldn't be fully
+        /// loaded is first copied to settings.json.&lt;time&gt;.bad; if that fails, it isn't replaced.
+        /// </summary>
         public void Save(string path = null)
         {
             path = path ?? DefaultPath;
@@ -346,6 +385,11 @@ namespace WaveCursor
                 Serializer().WriteObject(writer, this);
                 writer.Flush();
                 stream.Flush(true);
+            }
+            if (Incomplete)
+            {
+                if (File.Exists(path)) File.Copy(path, path + "." + DateTime.Now.ToString("yyyyMMdd-HHmmssfff", System.Globalization.CultureInfo.InvariantCulture) + ".bad");
+                Incomplete = false;
             }
             if (File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);

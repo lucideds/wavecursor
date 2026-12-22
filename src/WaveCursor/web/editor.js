@@ -880,6 +880,7 @@
     byId('cursorCustomise').setAttribute('aria-pressed',view==='custom')
     syncActions()
     ;({custom:document.querySelector('[role=tab][aria-selected=true]'),saved:byId('cursorSaved'),settings:byId('cursorPointers')}[view]||byId('cursorCustomise')).focus()
+    scrollTo(0,0)  // the page scrolls when the screen is too short for it
   }
   function back(){show(onTop(view)?returnTo:'main')}
   byId('cursorCustomise').onclick=()=>view==='custom'?show('main'):show('custom')

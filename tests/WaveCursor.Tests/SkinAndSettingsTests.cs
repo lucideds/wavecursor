@@ -222,6 +222,111 @@ namespace WaveCursor.Tests
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
 
+        static void WithSettingsFile(Action<string> test)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "wavecursor-settings-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try { test(Path.Combine(dir, "settings.json")); }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        static string[] Backups(string path) { return Directory.GetFiles(Path.GetDirectoryName(path), "settings.json.*.bad"); }
+
+        [Fact]
+        public void OneBadSavedCursorDoesNotLoseTheRest()
+        {
+            WithSettingsFile(path =>
+            {
+                var settings = new AppSettings { KeptOnce = true };
+                settings.Applied.Size = 77;
+                settings.Saved.Add(new SavedCursor { Name = "good", Cursor = CursorShape.Default() });
+                settings.Saved.Add(new SavedCursor { Name = "bad", Cursor = CursorShape.Default() });
+                settings.Saved[1].Cursor.Size = 999;
+                settings.Save(path);
+                Assert.Empty(Backups(path));
+                string before = File.ReadAllText(path);
+
+                AppSettings loaded = AppSettings.Load(path);
+                Assert.Equal("good", loaded.Saved.Single().Name);
+                Assert.Equal(77, loaded.Applied.Size);
+                Assert.True(loaded.KeptOnce);
+                loaded.Save(path);
+                loaded.Save(path); // only the first save needs a copy
+                Assert.Equal(before, File.ReadAllText(Backups(path).Single()));
+                Assert.False(AppSettings.Load(path).Incomplete);
+            });
+        }
+
+        [Fact]
+        public void ABadAppliedCursorKeepsSavedOnesButNeedsATrialAgain()
+        {
+            var settings = AppSettings.Parse(Encoding.UTF8.GetBytes(
+                "{\"version\":1,\"keptOnce\":true,\"applied\":{\"size\":999},\"saved\":[{\"name\":\"a\",\"cursor\":{\"size\":40}}]}"));
+            Assert.Equal(30, settings.Applied.Size);
+            Assert.False(settings.KeptOnce);
+            Assert.Equal(40, settings.Saved.Single().Cursor.Size);
+        }
+
+        [Fact]
+        public void CorruptFileIsKeptBeforeItIsReplaced()
+        {
+            WithSettingsFile(path =>
+            {
+                Assert.False(AppSettings.Load(path).Incomplete); // no file yet: nothing to keep
+                File.WriteAllText(path, "{not json");
+                AppSettings.Load(path).Save(path);
+                Assert.Equal("{not json", File.ReadAllText(Backups(path).Single()));
+            });
+        }
+
+        [Fact]
+        public void LockedFileIsRetriedAndNeverOverwrittenBlindly()
+        {
+            WithSettingsFile(path =>
+            {
+                var settings = new AppSettings();
+                settings.Applied.Size = 77;
+                settings.Save(path);
+                AppSettings loaded;
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    loaded = AppSettings.Load(path);
+                    Assert.True(loaded.Incomplete);
+                    Assert.ThrowsAny<IOException>(() => loaded.Save(path));
+                }
+                Assert.Equal(77, AppSettings.Load(path).Applied.Size);
+                loaded.Save(path);
+                Assert.Equal(77, AppSettings.Load(Backups(path).Single()).Applied.Size);
+            });
+        }
+
+        [Fact]
+        public void LiveOptionsAreTakenOnlyForTheKeptCursorWhileItIsOn()
+        {
+            CursorShape applied = CursorShape.Default(), draft = applied.Clone();
+            draft.Trail = true;
+            draft.Click = TrailTune.ClickRing;
+            Assert.False(TrayApp.TakeTrail(applied, draft, SessionState.Trial));
+            Assert.False(applied.Trail);
+            Assert.True(TrayApp.TakeTrail(applied, draft, SessionState.Active));
+            Assert.True(applied.SameTrail(draft));
+            Assert.False(TrayApp.TakeTrail(applied, draft, SessionState.Active)); // nothing new to save
+            draft.Size = 60;
+            draft.Trail = false;
+            Assert.False(TrayApp.TakeTrail(applied, draft, SessionState.Active)); // another cursor
+            Assert.True(applied.Trail);
+        }
+
+        [Fact]
+        public void SettingsWindowStaysInsideTheWorkingArea()
+        {
+            var area = new Rectangle(0, 0, 1920, 1032);
+            Assert.Equal(new Rectangle(600, 100, 675, 760), WebSettingsForm.Fit(new Point(600, 100), new Size(675, 760), area)); // fits: not moved
+            Assert.Equal(new Rectangle(600, 38, 563, 994), WebSettingsForm.Fit(new Point(600, 116), new Size(563, 994), area));  // moved up
+            Assert.Equal(new Rectangle(600, 0, 675, 1032), WebSettingsForm.Fit(new Point(600, 116), new Size(675, 1193), area)); // too tall: scrolls
+            Assert.Equal(-476, WebSettingsForm.Fit(new Point(-1000, -400), new Size(450, 2000), new Rectangle(-1080, -476, 1080, 1920)).Top);
+        }
+
         [Fact]
         public void StartupEntryExePath()
         {

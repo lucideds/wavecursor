@@ -125,24 +125,25 @@ namespace WaveCursor
             Start(shape);
         }
 
-        /// <summary>Tells the running helper whether to draw the trail for the shape the user is looking at.</summary>
+        /// <summary>
+        /// Sends the trail, click and press options of the shape the user is looking at to the running helper, and
+        /// saves them when that shape is the kept cursor, so nothing shown live is lost when the window closes.
+        /// </summary>
         public void SyncTrail()
         {
             CursorShape shape = Editor != null ? Editor.Draft : Settings.Applied;
             Session.SetTrailOptions(EffectiveShape(shape).Tune());
             Session.SetTrail(TrailWanted(shape));
+            if (Editor != null) SaveTrailOf(shape);
         }
 
         /// <summary>
         /// Trail settings need no trial: when the editor is tuning the cursor that is already kept,
         /// save its trail choices at once so they survive a restart.
         /// </summary>
-        public void SaveTrailOf(CursorShape draft)
+        void SaveTrailOf(CursorShape draft)
         {
-            CursorShape applied = Settings.Applied;
-            if (!draft.SameShape(applied) || Session.State != SessionState.Active) return;
-            if (applied.SameTrail(draft)) return;
-            applied.CopyTrailFrom(draft);
+            if (!TakeTrail(Settings.Applied, draft, Session.State)) return;
             // Sliders report every step: write the file once they settle.
             if (saveSoon == null)
             {
@@ -151,6 +152,14 @@ namespace WaveCursor
             }
             saveSoon.Stop();
             saveSoon.Start();
+        }
+
+        /// <summary>Copies the draft's live options to the kept cursor if it is that cursor and is on. True if anything changed.</summary>
+        internal static bool TakeTrail(CursorShape applied, CursorShape draft, SessionState state)
+        {
+            if (state != SessionState.Active || !draft.SameShape(applied) || applied.SameTrail(draft)) return false;
+            applied.CopyTrailFrom(draft);
+            return true;
         }
 
         Timer saveSoon;

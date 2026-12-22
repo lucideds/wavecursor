@@ -254,13 +254,13 @@ namespace WaveCursor.Tests
         static bool Enabled { get { return Environment.GetEnvironmentVariable("WAVECURSOR_LIVE") == "1"; } }
         static string Exe { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wavecursor.exe"); } }
 
-        static Process Session()
+        static Process Session(CursorShape shape = null)
         {
             var p = Process.Start(new ProcessStartInfo(Exe, "--session")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
             });
-            p.StandardInput.Write(CursorShape.Default().ToPayload().Serialize());
+            p.StandardInput.Write((shape ?? CursorShape.Default()).ToPayload().Serialize());
             p.StandardInput.Flush();
             return p;
         }
@@ -283,6 +283,36 @@ namespace WaveCursor.Tests
                 Assert.Equal(0, first.ExitCode);
                 Assert.True(clock.ElapsedMilliseconds < 1000);
             }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr LoadCursorW(IntPtr instance, IntPtr id);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] // undocumented, but the only way to count frames
+        static extern IntPtr GetCursorFrameInfo(IntPtr cursor, IntPtr reserved, int step, out uint rate, out uint count);
+
+        static uint BusyFrames()
+        {
+            GetCursorFrameInfo(LoadCursorW(IntPtr.Zero, (IntPtr)32514), IntPtr.Zero, 0, out uint rate, out uint count);
+            return count;
+        }
+
+        /// <summary>Regression: the busy pointer came back as a still image, because CopyImage keeps one frame.</summary>
+        [Fact]
+        public void AnimatedPointersStillMoveAfterRestore()
+        {
+            if (!Enabled) return;
+            uint before = BusyFrames();
+            CursorShape shape = CursorShape.Default();
+            shape.AllPointers = true;
+            using (Process p = Session(shape))
+            {
+                Assert.Equal("trial", p.StandardOutput.ReadLine());
+                Assert.Equal(1u, BusyFrames());
+                p.StandardInput.Close();
+                Assert.True(p.WaitForExit(5000));
+                Assert.Equal(0, p.ExitCode);
+            }
+            Assert.Equal(before, BusyFrames());
         }
 
         [Fact]

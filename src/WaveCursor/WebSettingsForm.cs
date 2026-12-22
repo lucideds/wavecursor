@@ -97,7 +97,22 @@ namespace WaveCursor
         void FitToPage()
         {
             float scale = DeviceDpi / 96f;
-            ClientSize = new Size((int)Math.Ceiling(CssWidth * scale), (int)Math.Ceiling(cssHeight * scale));
+            // Before the window exists it will be centred on the pointer's screen. Asking for its handle here would create it too early.
+            Rectangle area = (IsHandleCreated ? Screen.FromHandle(Handle) : Screen.FromPoint(MousePosition)).WorkingArea;
+            Rectangle fitted = Fit(Location, new Size((int)Math.Ceiling(CssWidth * scale), (int)Math.Ceiling(cssHeight * scale)), area);
+            if (IsHandleCreated && WindowState == FormWindowState.Normal) Bounds = fitted;
+            else ClientSize = fitted.Size;
+        }
+
+        /// <summary>
+        /// The window for a page of <paramref name="size"/>: no taller than the screen's working area (the page scrolls
+        /// then), and moved up if its bottom would be below it.
+        /// </summary>
+        internal static Rectangle Fit(Point location, Size size, Rectangle area)
+        {
+            int height = Math.Min(size.Height, area.Height);
+            int top = Math.Max(area.Top, Math.Min(location.Y, area.Bottom - height));
+            return new Rectangle(location.X, top, size.Width, height);
         }
 
         async System.Threading.Tasks.Task Start()
@@ -300,7 +315,6 @@ namespace WaveCursor
             Draft.Cycle = InRange(m, "cycle", Draft.Cycle, 0, CursorShape.MaxCycleSeconds);
             EndChangedSession();
             app.SyncTrail();
-            app.SaveTrailOf(Draft);
         }
 
         static int InRange(Dictionary<string, object> m, string key, int current, int min, int max)

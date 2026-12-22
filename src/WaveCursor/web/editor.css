@@ -7,7 +7,7 @@
   color-scheme:dark;--pink:#ff80ab;--muted:#aaa8af;--panel:#1b1b1e;--base:#101012;
   --line:#ffffff16;--slider:var(--pink);--arrow:default;--aim:pointer;--scrub:pointer;--grain:.0442
 }
-body{margin:0;background:var(--panel);color:#f7f6f7;font:520 14px Manrope,"Segoe UI",sans-serif;user-select:none;overflow:hidden;cursor:var(--arrow)}
+body{margin:0;background:var(--panel);color:#f7f6f7;font:520 14px Manrope,"Segoe UI",sans-serif;user-select:none;overflow:hidden auto;cursor:var(--arrow)}
 button,.cursorRow{display:flex;align-items:center}
 [hidden]{display:none!important}
 button,input,select{font:inherit;color:inherit;background:none;border:none}
