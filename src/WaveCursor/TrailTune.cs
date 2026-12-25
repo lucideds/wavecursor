@@ -5,13 +5,14 @@ namespace WaveCursor
 {
     /// <summary>
     /// Trail, click-effect and press options. They change live, without a new trial: the helper gets them in the payload
-    /// and later as "tune &lt;line&gt;". The line is fourteen whole numbers:
+    /// and later as "tune &lt;line&gt;". The line is fifteen whole numbers:
     /// life (ms), width (%), opacity (%), fade, style, hue, rainbow, click, click colour,
-    /// click size (%), click length (ms), click opacity (%), buttons, pressed size (% or 0 for off).
+    /// click size (%), click length (ms), click opacity (%), buttons, pressed size (% or 0 for off),
+    /// trail colour.
     /// </summary>
     internal sealed class TrailTune
     {
-        public const int Fields = 14;
+        public const int Fields = 15;
         public const int MinOpacity = 10, MaxOpacity = 200, MinFade = 1, MaxFade = 3;
         public const int StyleAuto = 0, StyleDots = 1, StyleRibbon = 2;
         public const int ClickOff = 0, ClickRing = 1, ClickPulse = 2, ClickBurst = 3, ClickDouble = 4;
@@ -26,7 +27,7 @@ namespace WaveCursor
         public int Opacity = 100;                      // % of osu!wave's opacity
         public int Fade = 2;                           // 1 gentle, 2 normal (osu!wave), 3 quick
         public int Style = StyleAuto;                  // skin texture if there is one, else dots; or dots; or ribbon
-        public int Hue;                                // degrees, applied to the dots, ribbon, texture and click effect
+        public int Hue;                                // degrees, applied to the texture, and to the pink of dots and ribbon without a TrailRgb
         public bool Rainbow;                           // older parts of the trail move round the colour wheel
         public int Click = ClickOff;                   // effect drawn where a mouse button goes down
         public int ClickRgb = -1;                      // its colour as 0xRRGGBB, or -1 for the newest trail colour
@@ -35,6 +36,7 @@ namespace WaveCursor
         public int ClickOpacity = DefaultClickOpacity; // % of its normal opacity
         public int Buttons = ButtonsBoth;              // which buttons count as a press: left and right, the primary one, or all three
         public int Shrink = ShrinkOff;                 // the pointer's size while a button is held (%), or 0 to leave it alone
+        public int TrailRgb = -1;                      // the dots' and ribbon's colour as 0xRRGGBB, or -1 for pink turned by Hue
 
         public bool IsValid()
         {
@@ -47,16 +49,17 @@ namespace WaveCursor
                    ClickLength >= MinClickLength && ClickLength <= MaxClickLength &&
                    ClickOpacity >= MinClickOpacity && ClickOpacity <= MaxClickOpacity &&
                    Buttons >= ButtonsBoth && Buttons <= ButtonsAll &&
+                   TrailRgb >= -1 && TrailRgb <= 0xFFFFFF &&
                    (Shrink == ShrinkOff || Shrink >= MinShrink && Shrink <= MaxShrink);
         }
 
         public override string ToString()
         {
             return string.Join(" ", Life, Width, Opacity, Fade, Style, Hue, Rainbow ? 1 : 0, Click, ClickRgb,
-                ClickSize, ClickLength, ClickOpacity, Buttons, Shrink);
+                ClickSize, ClickLength, ClickOpacity, Buttons, Shrink, TrailRgb);
         }
 
-        /// <summary>Anything but fourteen in-range whole numbers is an error.</summary>
+        /// <summary>Anything but fifteen in-range whole numbers is an error.</summary>
         public static TrailTune Parse(string line)
         {
             string[] parts = (line ?? "").Split(' ');
@@ -68,7 +71,7 @@ namespace WaveCursor
             var tune = new TrailTune
             {
                 Life = n[0], Width = n[1], Opacity = n[2], Fade = n[3], Style = n[4], Hue = n[5], Rainbow = n[6] == 1, Click = n[7], ClickRgb = n[8],
-                ClickSize = n[9], ClickLength = n[10], ClickOpacity = n[11], Buttons = n[12], Shrink = n[13],
+                ClickSize = n[9], ClickLength = n[10], ClickOpacity = n[11], Buttons = n[12], Shrink = n[13], TrailRgb = n[14],
             };
             if (!tune.IsValid()) throw new ArgumentException("tune");
             return tune;
@@ -82,7 +85,7 @@ namespace WaveCursor
         public bool SameLook(TrailTune other)
         {
             return Width == other.Width && Opacity == other.Opacity && Fade == other.Fade && Style == other.Style &&
-                   Hue == other.Hue && Rainbow == other.Rainbow;
+                   Hue == other.Hue && Rainbow == other.Rainbow && TrailRgb == other.TrailRgb;
         }
     }
 }

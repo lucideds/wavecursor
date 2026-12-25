@@ -117,7 +117,7 @@ sealed class CursorTrail : IDisposable {
             for (int i=0;i<stamps.Length;i++) {
                 double strength = (i+1.0)/stamps.Length;
                 int hue = tune.Hue + (tune.Rainbow ? RainbowTurn(strength) : 0);
-                colours[i] = CursorRenderer.ShiftHue(CursorRenderer.DotColor,hue);
+                colours[i] = tune.TrailRgb >= 0 ? Color.FromArgb(tune.TrailRgb | unchecked((int)0xFF000000)) : CursorRenderer.ShiftHue(CursorRenderer.DotColor,hue);
                 if (Ribbon) continue;
                 int n = Math.Max(1,(int)Math.Round(width*(.32+.68*strength)));
                 float alpha = (float)Math.Min(1,Math.Pow(strength,tune.Fade)*(UseTexture ? .53 : .4)*tune.Opacity/100.0);

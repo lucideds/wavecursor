@@ -26,7 +26,7 @@ The palette button opens three tabs. Double-click a slider to reset it.
 **Trail** changes show at once.
 
 - **Style:** the skin's `cursortrail.png`, dots or a smooth ribbon.
-- **Colour:** match the cursor, a hue you pick, or rainbow.
+- **Colour:** match the cursor's main colour, a hue you pick, or rainbow. A skin's own trail keeps its colours when it matches the cursor.
 - **Length:** 50–600 ms (osu!wave's is 145).
 - **Width:** 25–300%.
 - **Opacity** and **Fade**.

@@ -43,7 +43,8 @@ namespace WaveCursor
         [DataMember(Name = "trailOpacity", Order = 19)] public int TrailOpacity = 100;
         [DataMember(Name = "trailFade", Order = 20)] public int TrailFade = 2;
         [DataMember(Name = "trailStyle", Order = 21)] public int TrailStyle;
-        /// <summary>0: the cursor's hue. 1: <see cref="TrailHue"/>. 2: rainbow, starting at the cursor's hue.</summary>
+        /// <summary>0: the cursor's main colour (a skin's trail texture: its own colours, turned by the cursor's hue).
+        /// 1: <see cref="TrailHue"/>. 2: rainbow.</summary>
         [DataMember(Name = "trailColour", Order = 22)] public int TrailColour;
         [DataMember(Name = "trailHue", Order = 23)] public int TrailHue;
         [DataMember(Name = "click", Order = 24)] public int Click;
@@ -112,7 +113,7 @@ namespace WaveCursor
             return new Look { Hue = Hue, Saturation = Saturation, Brightness = Brightness, Opacity = Opacity, Edge = Edge, Mirror = Mirror };
         }
 
-        /// <summary>The trail options as the helper takes them: the colour choice becomes a hue and a rainbow switch.</summary>
+        /// <summary>The trail options as the helper takes them: the colour choice becomes a hue, a rainbow switch and, to match the cursor, a colour.</summary>
         public TrailTune Tune() { return Tune(true); }
 
         /// <param name="sample">False leaves "match cursor" unresolved (-1), so checking a shape never draws it.</param>
@@ -125,6 +126,7 @@ namespace WaveCursor
                 ClickRgb = ClickColour == ClickCustom ? ClickRgb : ClickColour == ClickMatchTrail || !sample ? -1 : CursorColour(),
                 ClickSize = ClickSize, ClickLength = ClickLength, ClickOpacity = ClickOpacity, Buttons = Buttons,
                 Shrink = Shrink ? ShrinkSize : TrailTune.ShrinkOff,
+                TrailRgb = TrailColour == ColourMatch && sample ? CursorColour() : -1,
             };
         }
 

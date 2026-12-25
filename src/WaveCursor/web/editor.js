@@ -277,12 +277,15 @@
   }
   const trailHue=s=>s.trailColour===1?s.trailHue||0:s.hue||0
   function levelHue(s,level){return trailHue(s)+(s.trailColour===2?Math.round((1-level/LEVELS)*480):0)}
+  // Dots and ribbon: the cursor's main colour when matching it, else osu!wave's pink with its hue turned.
+  const cursorColour=s=>hex(s.mainColour==null?0xff80ab:s.mainColour)
+  const levelColour=(s,level)=>s.trailColour?tint(levelHue(s,level)):cursorColour(s)
   // The trail options turned into what drawTrail needs, once per state.
   function trailSetup(s){
     if(trailLook&&trailLook.state===s)return trailLook
     const textured=!!s.tail&&(s.trailStyle||0)===0
     const colours=[],hues=[]
-    for(let level=1;level<=LEVELS;level++){hues[level]=levelHue(s,level);colours[level]=tint(hues[level])}
+    for(let level=1;level<=LEVELS;level++){hues[level]=levelHue(s,level);colours[level]=levelColour(s,level)}
     return trailLook={state:s,textured,ribbon:s.trailStyle===2,colours,hues,
       width:s.size*(textured?.65:.21)*s.trailWidth/100,opacity:(s.trailOpacity||100)/100,fade:s.trailFade||2}
   }
@@ -429,7 +432,7 @@
   // The click effect, as the helper draws it (PaintRipples in CursorTrail): a ring, pulse, burst or double ring
   // that grows out of the click point and fades over the effect's length. t runs 0..1; s is the cursor size times the effect size.
   function clickColour(s){
-    return s.clickColour===2?hex(s.clickRgb):s.clickColour===1?tint(trailHue(s)):hex(s.mainColour==null?0xff80ab:s.mainColour)
+    return s.clickColour===2?hex(s.clickRgb):s.clickColour===1?levelColour(s,LEVELS):cursorColour(s)
   }
   const ease=t=>1-(1-t)*(1-t)
   function clickFrame(ctx,kind,t,s,stroke,strength){

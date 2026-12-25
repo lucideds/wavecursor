@@ -103,7 +103,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(shape.ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2 16711680 250 1000 10 2 60\nkeep\n");
+                helper.StandardInput.Write("tune 50 25 200 3 2 90 1 2 16711680 250 1000 10 2 60 65280\nkeep\n");
                 helper.StandardInput.Flush();
                 Assert.Equal("active", helper.StandardOutput.ReadLine());
                 helper.StandardInput.Close();
@@ -116,7 +116,7 @@ namespace WaveCursor.Tests
                 helper.StandardInput.Write(CursorShape.Default().ToPayload().Serialize());
                 helper.StandardInput.Flush();
                 Assert.Equal("trial", helper.StandardOutput.ReadLine());
-                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0 -1 100 350 100 0 0\n");
+                helper.StandardInput.Write("tune 9999 1 100 2 0 0 0 0 -1 100 350 100 0 0 -1\n");
                 helper.StandardInput.Flush();
                 Assert.True(helper.WaitForExit(5000));
                 Assert.Equal(0, helper.ExitCode);
