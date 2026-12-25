@@ -4,7 +4,7 @@ Use the cursor from your osu! skin as your Windows pointer, in every app, with a
 
 **[Download the latest release](https://github.com/lucideds/wavecursor/releases/latest)** for Windows 10 or 11: unzip it and run `wavecursor.exe`. The zip is about 600 KB and there's no installer.
 
-![A yellow osu! cursor with a ribbon trail: swiping, clicking, then switching the trail to rainbow](docs/demo.gif)
+![The pink wave cursor with a ribbon trail: swiping, clicking, then switching the trail to rainbow](docs/demo.gif)
 
 ## Features
 
