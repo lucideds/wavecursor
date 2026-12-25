@@ -4,7 +4,9 @@ Every setting in wave cursor. For the basics, start with the [README](../README.
 
 ## Choosing a cursor
 
-wave cursor reads osu!stable skin folders, `.osk` files and single PNGs. It also has a round pink cursor of its own, with a glowing trail, for before you pick one. It looks for osu! in `%LOCALAPPDATA%\osu!`; for any other place, choose **Add osu! folder…** at the end of the skin list.
+wave cursor reads osu!stable skin folders, `.osk` files and single PNGs. It also has a round pink cursor of its own, with a glowing trail, for before you pick one. It looks for osu! in `%LOCALAPPDATA%\osu!`; for any other place, click **Add osu! folder…** next to the search box.
+
+The gallery shows the cursor of every installed skin. Type to search, click one to load it. A dimmed one has a cursor image the app can't read.
 
 - **Size:** 16–128 px.
 - **Click point:** the centre, the top left, or any point you click on the image.
@@ -20,6 +22,7 @@ The palette button opens three tabs. Double-click a slider to reset it.
 
 - Hue, saturation, brightness and opacity.
 - **Colour cycle:** an animated cursor that goes round the colour wheel every 1–20 seconds.
+- **Spin:** turns the cursor around its click point, once every 1–20 seconds. A skin starts with what its `skin.ini` says: `CursorRotate: 0` is off, and anything else, including no `CursorRotate` at all, is osu!'s 10 seconds. The skin's `cursormiddle.png` turns too, unlike in osu!. With a colour cycle as well, the faster of the two is adjusted to fit a whole number of times into the slower one.
 - **Edge:** a dark outline, a light outline or a drop shadow.
 - **Mirror for left hand**.
 
@@ -36,14 +39,14 @@ The trail is drawn at the refresh rate of the monitor the pointer is on. Very lo
 **Effects** also show at once.
 
 - **Click effect:** a ring, pulse, burst or double ring where you click, with its own size, length and opacity. It can match the cursor or the trail, or use a colour you pick.
-- **Shrink while pressed:** makes the pointer smaller around its click point while a button is held.
+- **While pressed:** makes the pointer smaller or larger around its click point while a button is held. A skin starts with **Grow** at osu!'s 130%, unless its `skin.ini` has `CursorExpand: 0`. If you've chosen **Shrink**, that stays when you change skins.
 - **Buttons:** which ones count. Left and right, the primary one only, or left, right and middle.
 
 The trail and effects pause while Windows battery saver or energy saver is on.
 
 ## Saved cursors
 
-The floppy disk button saves the current cursor under a name, and loads or deletes saved ones. You can keep up to 24, and they're also in the tray menu. When you try one from the tray, click **Keep** in the balloon to make it your cursor.
+The floppy disk button saves the current cursor under a name, and shows the saved ones as a gallery. Select one to load, delete or export it; a double-click loads it. You can keep up to 24, and they're also in the tray menu. When you try one from the tray, click **Keep** in the balloon to make it your cursor.
 
 **Export…** writes a saved cursor, with its look, trail and effects, to a `.wavecursor` file. **Import…** adds one from a file and starts its 15-second trial.
 
@@ -57,7 +60,11 @@ The gear button opens these.
   - **All except text** does the same but keeps the Windows text cursor, so you can still see where you type.
 - **Launch at startup:** shows as off if the app has moved since you turned it on. Run the app from its new folder and it points itself there again.
 - **Apply cursor at startup:** needs **Launch at startup** and a cursor you've kept once. It skips the trial at sign-in, because that cursor is known to work.
-- **Shortcut:** Ctrl or Alt with a letter, number or F-key. It turns the cursor on and off from any app.
+- **Pick a random saved cursor:** with **Apply cursor at startup** on, puts on a different saved cursor each time. It only picks ones you've kept before.
+- **Shortcuts:** Ctrl or Alt with a letter, number or F-key. They work in any app.
+  - **On and off** turns the cursor on and off.
+  - **Next saved cursor** switches to the next one. A cursor you've kept before goes straight on; any other starts its 15-second trial.
+- **Show the tour** (at the bottom) repeats the short tour from the first start.
 
 ## Tray menu
 

@@ -12,9 +12,11 @@ The helper shares a lock with osu!wave. If osu!wave is showing its own system cu
 
 ## Input and the registry
 
-There are no input hooks. With a click effect or shrinking on, the helper checks the mouse buttons with `GetAsyncKeyState` at least 60 times a second. Windows also reports a click that fell between two checks. Nothing is recorded.
+There are no input hooks. With a click effect or a size change while pressed on, the helper checks the mouse buttons with `GetAsyncKeyState` at least 60 times a second. Windows also reports a click that fell between two checks. Nothing is recorded.
 
-Shrinking steps the pointer down through smaller copies with `SetSystemCursor` over a tenth of a second while the button is held, and back up when you let go. The keyboard shortcut uses `RegisterHotKey`.
+While a button is held, the pointer steps through smaller or larger copies with `SetSystemCursor` over a tenth of a second, and back when you let go. The keyboard shortcuts use `RegisterHotKey`.
+
+A spinning or colour-cycling cursor is an ordinary Windows animated cursor (`.ani`), written to `%TEMP%` while it is on, because Windows only loads those from a file. It has up to 240 frames; large cursors get fewer, since Windows keeps every frame in memory.
 
 The helper never writes the registry. The UI process writes one value, the `Run` entry for starting with Windows, and only if you turn on **Launch at startup**.
 

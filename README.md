@@ -8,13 +8,14 @@ Use the cursor from your osu! skin as your Windows pointer, in every app, with a
 
 ## Features
 
-- Reads osu!stable skin folders, `.osk` files and single PNGs.
+- Reads osu!stable skin folders, `.osk` files and single PNGs, with a searchable gallery of your installed skins.
 - Any size from 16 to 128 px, with the click point wherever you want it.
 - Trails: the skin's own, dots or a smooth ribbon, in the cursor's colour, a colour you pick or rainbow.
-- Click effects (ring, pulse, burst, double ring), and a pointer that shrinks while you hold a button.
+- Click effects (ring, pulse, burst, double ring), and a pointer that shrinks or grows while you hold a button.
+- Spins and grows as the skin's `skin.ini` says, like in osu!.
 - Recolouring, outlines, a drop shadow, mirroring for left-handed use and an animated colour cycle.
 - Replaces just the arrow and link pointers, or all of them.
-- Saved cursors you can switch from the tray and share as files, and a keyboard shortcut to turn the cursor on and off.
+- Saved cursors you can switch from the tray and share as files, and keyboard shortcuts to turn the cursor on and off or go to the next one.
 
 Every option is described in the [guide](https://github.com/lucideds/wavecursor/blob/main/docs/guide.md).
 
@@ -29,8 +30,8 @@ Every option is described in the [guide](https://github.com/lucideds/wavecursor/
 
 ## Quick start
 
-1. Run `wavecursor.exe`. The settings window opens and an icon appears in the tray.
-2. Pick a skin from the list, click **Choose cursor** to open an `.osk` or `.png`, or drop one on the window. If osu! isn't in its usual folder, choose **Add osu! folder…** at the end of the list.
+1. Run `wavecursor.exe`. The settings window opens with a short tour, and an icon appears in the tray.
+2. Pick a skin from the gallery, click **Choose cursor** to open an `.osk` or `.png`, or drop one on the window. If osu! isn't in its usual folder, click **Add osu! folder…**.
 3. Set the size and click point. Move your mouse over the preview box to try it.
 4. Click **Apply**, then **Keep** within 15 seconds.
 
