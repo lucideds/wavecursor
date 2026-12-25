@@ -353,7 +353,7 @@ namespace WaveCursor
                         { "clickSize", Draft.ClickSize }, { "clickLength", Draft.ClickLength }, { "clickOpacity", Draft.ClickOpacity },
                         { "buttons", Draft.Buttons }, { "shrink", Draft.Shrink }, { "shrinkSize", Draft.ShrinkSize },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
-                        { "tail", Draft.Tail == null ? null : "data:image/png;base64," + Draft.Tail },
+                        { "tail", Draft.TrailTexture() == null ? null : "data:image/png;base64," + Draft.TrailTexture() },
                     } },
             });
         }

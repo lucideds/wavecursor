@@ -58,7 +58,7 @@ namespace WaveCursor
             {
                 using (var writer = JsonReaderWriterFactory.CreateJsonWriter(stream, new UTF8Encoding(false), false, true, "  "))
                     new DataContractJsonSerializer(typeof(Body)).WriteObject(writer,
-                        new Body { Format = Format, Version = Version, Name = item.Name, Cursor = item.Cursor });
+                        new Body { Format = Format, Version = Version, Name = item.Name, Cursor = item.Cursor.WithImages() });
                 return stream.ToArray();
             }
         }

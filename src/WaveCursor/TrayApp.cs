@@ -541,10 +541,10 @@ namespace WaveCursor
             using (var bitmap = new Bitmap(n, n))
             {
                 using (Graphics g = Graphics.FromImage(bitmap))
-                using (BuiltinArt arrow = BuiltinArt.Arrow())
+                using (BuiltinArt art = BuiltinArt.Icon())
                 {
                     g.Clear(Color.Transparent);
-                    arrow.Draw(g, new RectangleF(0, 0, n * 28f / 30, n));
+                    art.Draw(g, new RectangleF(0, 0, n, n));
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     float d = n * .45f;
                     var badge = new RectangleF(n - d, n - d, d - .5f, d - .5f);

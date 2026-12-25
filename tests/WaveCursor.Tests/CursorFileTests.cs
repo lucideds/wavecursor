@@ -50,9 +50,27 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
-        public void TheBuiltInCursorHasNoImagesAndStillRoundTrips()
+        public void TheBuiltInCursorIsExportedWithItsImages()
         {
-            Assert.True(Parse(Json(new SavedCursor { Name = "plain", Cursor = CursorShape.Default() })).Cursor.SameShape(CursorShape.Default()));
+            // Older versions drew an arrow for a cursor without an image.
+            CursorShape read = Parse(Json(new SavedCursor { Name = "plain", Cursor = CursorShape.Default() })).Cursor;
+            Assert.Equal(128, CursorShape.PngSize(read.Image));
+            Assert.Equal(64, CursorShape.PngSize(read.Tail));
+            Assert.Equal(.5, read.X);
+        }
+
+        [Fact]
+        public void TheOldBuiltInArrowBecomesTheRoundCursor()
+        {
+            const string file = "{\"format\":\"wavecursor\",\"version\":1,\"name\":\"a\",\"cursor\":{\"size\":30,\"x\":X,\"y\":0.066666666666666666,\"corner\":true,\"hue\":60}}";
+            CursorShape read = Parse(file.Replace("X", "0.071428571428571425")).Cursor;
+            Assert.False(read.Corner);
+            Assert.Equal(.5, read.X);
+            Assert.Equal(.5, read.Y);
+            Assert.Equal(40, read.Size);
+            Assert.Equal(60, read.Hue);
+            // A click point the user moved stays where it is.
+            Assert.Equal(30, Parse(file.Replace("X", "0.4")).Cursor.Size);
         }
 
         [Fact]

@@ -1,4 +1,4 @@
-# wave cursor
+![wave cursor: your osu! skin cursor, on your desktop](docs/banner.png)
 
 Use the cursor from your osu! skin as your Windows pointer, in every app, with an optional trail and click effects. Any PNG works too.
 

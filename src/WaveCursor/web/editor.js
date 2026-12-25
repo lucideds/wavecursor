@@ -628,7 +628,7 @@
     byId('cursorClickRgbRow').hidden=!draft.click||draft.clickColour!==2
     byId('cursorClickRgb').value=hex(draft.clickRgb)
     byId('cursorClickRgbValue').textContent=hex(draft.clickRgb).toUpperCase()
-    byId('cursorTrailStyle').options[0].textContent=draft.tail?'Skin trail':'Automatic'
+    byId('cursorTrailStyle').options[0].textContent=!draft.tail?'Automatic':draft.image?'Skin trail':'Glow'
     const pointers=!draft.allPointers?'two':draft.keepText?'most':'all'
     byId('cursorPointers').value=pointers
     byId('cursorPointersHint').textContent={two:'Text, busy and resize pointers stay as Windows draws them.',
@@ -869,7 +869,6 @@
     const centre=centreOf(draft,bitmap)
     draft.x=draft.corner?0:centre.x
     draft.y=draft.corner?0:centre.y
-    if(draft.corner&&!draft.image){draft.x=2/28;draft.y=2/30}
     drawEditor()
     report()
   }

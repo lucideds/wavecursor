@@ -17,10 +17,10 @@ namespace WaveCursor
     internal sealed class CursorShape
     {
         [DataMember(Name = "name", Order = 0)] public string Name = "wave cursor";
-        [DataMember(Name = "size", Order = 1)] public int Size = 30;
-        [DataMember(Name = "x", Order = 2)] public double X = BuiltinArt.ArrowX;
-        [DataMember(Name = "y", Order = 3)] public double Y = BuiltinArt.ArrowY;
-        [DataMember(Name = "corner", Order = 4)] public bool Corner = true;
+        [DataMember(Name = "size", Order = 1)] public int Size = DefaultSize;
+        [DataMember(Name = "x", Order = 2)] public double X = .5;
+        [DataMember(Name = "y", Order = 3)] public double Y = .5;
+        [DataMember(Name = "corner", Order = 4)] public bool Corner;
         [DataMember(Name = "trail", Order = 5)] public bool Trail;
         [DataMember(Name = "image", Order = 6)] public string Image;
         [DataMember(Name = "tail", Order = 7)] public string Tail;
@@ -64,16 +64,33 @@ namespace WaveCursor
         public const int ColourMatch = 0, ColourCustom = 1, ColourRainbow = 2;
         public const int ClickMatchCursor = 0, ClickMatchTrail = 1, ClickCustom = 2, DefaultClickRgb = 0xFF80AB;
 
+        public const int DefaultSize = 40; // the glow is part of it: the ring is about 29 px
+        /// <summary>The click point of the built-in arrow (osu!wave's) that the app had up to 1.3.2, always drawn at the top left.</summary>
+        const double ArrowX = 2.0 / 28, ArrowY = 2.0 / 30;
+
         public static CursorShape Default() { return new CursorShape(); }
 
         [OnDeserializing]
         void Defaults(StreamingContext context)
         {
-            Name = "wave cursor"; Size = 30; X = BuiltinArt.ArrowX; Y = BuiltinArt.ArrowY; Corner = true;
+            Name = "wave cursor"; Size = 30; X = ArrowX; Y = ArrowY; Corner = true;
             TrailLength = CursorTrail.DefaultLife; TrailWidth = CursorTrail.DefaultWidth; // missing in older files
             Opacity = 100; TrailOpacity = 100; TrailFade = 2; ClickRgb = DefaultClickRgb;
             ClickSize = TrailTune.DefaultClickSize; ClickLength = TrailTune.DefaultClickLength;
             ClickOpacity = TrailTune.DefaultClickOpacity; ShrinkSize = TrailTune.DefaultShrink;
+        }
+
+        /// <summary>
+        /// A cursor saved with the built-in arrow gets today's round one: its click point moves to the middle, and it grows
+        /// by a third because the ring fills less of the image than the arrow did.
+        /// </summary>
+        [OnDeserialized]
+        void ReplaceArrow(StreamingContext context)
+        {
+            if (Image != null || !Corner || Math.Abs(X - ArrowX) > 1e-3 || Math.Abs(Y - ArrowY) > 1e-3) return;
+            Corner = false;
+            X = Y = .5;
+            if (Size >= 16 && Size <= 128) Size = Math.Min(128, (int)Math.Floor(Size * 4 / 3.0 + .5));
         }
 
         public CursorShape Clone() { return (CursorShape)MemberwiseClone(); }
@@ -201,11 +218,9 @@ namespace WaveCursor
                 payload.Image = CursorRenderer.Render(art, Size, look);
             payload.X = look.HotX(Size, X);
             payload.Y = look.HotY(Size, Y);
-            if (Image == null)
-                using (BuiltinArt target = BuiltinArt.Target())
-                    payload.Hand = CursorRenderer.Render(target, 26, look); // symmetric: its centre stays the hotspot
-            if (Tail != null)
-                using (CursorArt tail = BitmapArt.FromPng(Convert.FromBase64String(Tail)))
+            string texture = TrailTexture();
+            if (texture != null)
+                using (CursorArt tail = BitmapArt.FromPng(Convert.FromBase64String(texture)))
                     payload.Tail = CursorRenderer.RenderTail(tail);
             return payload;
         }
@@ -238,7 +253,30 @@ namespace WaveCursor
 
         public CursorArt Art()
         {
-            return Image == null ? (CursorArt)BuiltinArt.Arrow() : BitmapArt.FromPng(Convert.FromBase64String(Image));
+            return Image == null ? (CursorArt)BuiltinArt.Cursor() : BitmapArt.FromPng(Convert.FromBase64String(Image));
+        }
+
+        static string builtinTrail;
+
+        /// <summary>The trail image as a base64 PNG: the skin's, the built-in cursor's own, or null for a skin without one.</summary>
+        public string TrailTexture()
+        {
+            if (Image != null || Tail != null) return Tail;
+            if (builtinTrail == null)
+                using (BuiltinArt trail = BuiltinArt.Trail())
+                    builtinTrail = Convert.ToBase64String(CursorRenderer.ToPng(CursorRenderer.Render(trail, 64)));
+            return builtinTrail;
+        }
+
+        /// <summary>A copy that holds its images even for the built-in cursor, whose drawing differs between versions of the app.</summary>
+        public CursorShape WithImages()
+        {
+            CursorShape shape = Clone();
+            if (Image != null) return shape;
+            using (CursorArt art = Art())
+                shape.Image = Convert.ToBase64String(CursorRenderer.ToPng(CursorRenderer.Render(art, 128)));
+            shape.Tail = TrailTexture();
+            return shape;
         }
 
         /// <summary>Port of choose() in osu!wave src/cursor.js: a skin becomes a 128 px image plus 64 px tail.</summary>

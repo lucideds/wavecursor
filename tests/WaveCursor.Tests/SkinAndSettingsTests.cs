@@ -156,18 +156,18 @@ namespace WaveCursor.Tests
         [Fact]
         public void CorruptOrOutOfRangeGivesDefaults()
         {
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{not json")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":200,\"x\":0,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":2,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"image\":\"AAAA\"}}")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":2}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{not json")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":200,\"x\":0,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":2,\"y\":0,\"name\":\"a\"}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"image\":\"AAAA\"}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":2}")).Applied.Size);
             Assert.Equal(64, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0}}")).Applied.Size);
             // Files from before trail options load with osu!wave's trail; out-of-range options mean defaults.
             AppSettings old = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0}}"));
             Assert.Equal(145, old.Applied.TrailLength);
             Assert.Equal(100, old.Applied.TrailWidth);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":5000}}")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailWidth\":1}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":5000}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailWidth\":1}}")).Applied.Size);
             AppSettings tuned = AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"trailLength\":400,\"trailWidth\":200}}"));
             Assert.Equal(400, tuned.Applied.TrailLength);
             Assert.Equal(200, tuned.Applied.TrailWidth);
@@ -180,10 +180,10 @@ namespace WaveCursor.Tests
             Assert.Equal(100, old.Applied.Opacity);      // missing look and trail options get their defaults
             Assert.Equal(100, old.Applied.TrailOpacity);
             Assert.Equal(2, old.Applied.TrailFade);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"opacity\":10}}")).Applied.Size);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"edge\":9}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"opacity\":10}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"edge\":9}}")).Applied.Size);
             Assert.Equal(-90, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":-90}}")).Applied.Hue);
-            Assert.Equal(30, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":400}}")).Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, AppSettings.Parse(Encoding.UTF8.GetBytes("{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0,\"hue\":400}}")).Applied.Size);
         }
 
         [Fact]
@@ -262,9 +262,9 @@ namespace WaveCursor.Tests
         {
             var settings = AppSettings.Parse(Encoding.UTF8.GetBytes(
                 "{\"version\":1,\"keptOnce\":true,\"applied\":{\"size\":999},\"saved\":[{\"name\":\"a\",\"cursor\":{\"size\":40}}]}"));
-            Assert.Equal(30, settings.Applied.Size);
+            Assert.Equal(CursorShape.DefaultSize, settings.Applied.Size);
             Assert.False(settings.KeptOnce);
-            Assert.Equal(40, settings.Saved.Single().Cursor.Size);
+            Assert.Equal(53, settings.Saved.Single().Cursor.Size); // the old arrow at 40, as the round cursor
         }
 
         [Fact]

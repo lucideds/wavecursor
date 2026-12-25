@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -53,21 +52,25 @@ namespace WaveCursor
     }
 
     /// <summary>
-    /// The two built-in pointers from osu!wave (src/assets/cursor.svg and target.svg,
-    /// Copyright (c) 2026 tohrumeow, MIT), drawn as vectors so every size stays sharp.
+    /// The built-in cursor (a white core in a pink ring, with a soft glow), its trail and the app's icon, drawn as
+    /// vectors so every size stays sharp. web/assets/cursor.svg is the same drawing for the settings page: change both.
     /// </summary>
     internal sealed class BuiltinArt : CursorArt
     {
-        readonly bool target;
-        BuiltinArt(bool target) { this.target = target; }
-        public static BuiltinArt Arrow() { return new BuiltinArt(false); }
-        public static BuiltinArt Target() { return new BuiltinArt(true); }
+        enum Kind { Cursor, Trail, Icon }
+        readonly Kind kind;
+        BuiltinArt(Kind kind) { this.kind = kind; }
+        public static BuiltinArt Cursor() { return new BuiltinArt(Kind.Cursor); }
+        /// <summary>The trail texture that goes with the cursor.</summary>
+        public static BuiltinArt Trail() { return new BuiltinArt(Kind.Trail); }
+        /// <summary>The ring and core alone, filling the square: a glow is lost at tray size. assets/app.ico is the same drawing.</summary>
+        public static BuiltinArt Icon() { return new BuiltinArt(Kind.Icon); }
 
-        /// <summary>Default arrow hotspot, as fractions of the cursor size.</summary>
-        public const double ArrowX = 2.0 / 28, ArrowY = 2.0 / 30;
+        const float Side = 128;
+        static readonly Color Pink = Color.FromArgb(0xff, 0x6f, 0xa3), Glow = Color.FromArgb(0xff, 0x5c, 0x9a), Core = Color.FromArgb(0xff, 0xe3, 0xee);
 
-        public override float Width { get { return target ? 26 : 28; } }
-        public override float Height { get { return target ? 26 : 30; } }
+        public override float Width { get { return Side; } }
+        public override float Height { get { return Side; } }
 
         public override void Draw(Graphics g, RectangleF dest)
         {
@@ -75,53 +78,54 @@ namespace WaveCursor
             try
             {
                 g.TranslateTransform(dest.X, dest.Y);
-                g.ScaleTransform(dest.Width / Width, dest.Height / Height);
-                if (target) DrawTarget(g); else DrawArrow(g);
+                g.ScaleTransform(dest.Width / Side, dest.Height / Side);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                switch (kind)
+                {
+                    case Kind.Trail:
+                        Disc(g, 64, new[] { 0f, .45f, .75f, 1f }, new[]
+                            { Color.FromArgb(0xff, 0x8a, 0xb5), Pink, Color.FromArgb(115, Glow), Color.FromArgb(0, Glow) });
+                        break;
+                    case Kind.Icon:
+                        Body(g, 62, 41);
+                        break;
+                    default:
+                        Disc(g, 64, new[] { 0f, .68f, .84f, 1f }, new[]
+                            { Color.FromArgb(191, Glow), Color.FromArgb(191, Glow), Color.FromArgb(61, Glow), Color.FromArgb(0, Glow) });
+                        Body(g, 46, 31);
+                        break;
+                }
             }
             finally { g.Restore(state); }
         }
 
-        static void DrawArrow(Graphics g)
+        static void Body(Graphics g, float ring, float core)
         {
-            // shape-rendering="crispEdges"
-            g.SmoothingMode = SmoothingMode.None;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            Color outline = ColorTranslator.FromHtml("#18151a");
-            using (GraphicsPath path = SvgPath.Parse("M2 2h4v2h2v2h2v2h2v2h2v2h2v2h2v2h-7v3h2v4h2v2h-5v-2h-2v-4H8v-2H6v2H4v2H2z"))
-            using (var fill = new SolidBrush(outline))
-            using (var pen = new Pen(outline, 2) { LineJoin = LineJoin.Miter })
+            using (var brush = new SolidBrush(Pink)) g.FillEllipse(brush, 64 - ring, 64 - ring, 2 * ring, 2 * ring);
+            Disc(g, core, new[] { 0f, .72f, 1f }, new[] { Color.White, Color.White, Core });
+        }
+
+        /// <summary>A centred disc coloured from the middle (0) to its edge (1), like an SVG radialGradient.</summary>
+        static void Disc(Graphics g, float radius, float[] stops, Color[] colours)
+        {
+            using (var path = new GraphicsPath())
             {
-                g.FillPath(fill, path);
-                g.DrawPath(pen, path);
+                path.AddEllipse(64 - radius, 64 - radius, 2 * radius, 2 * radius);
+                // A path gradient runs from the edge (0) to the centre (1).
+                var blend = new ColorBlend(stops.Length);
+                for (int i = 0; i < stops.Length; i++)
+                {
+                    blend.Positions[i] = 1 - stops[stops.Length - 1 - i];
+                    blend.Colors[i] = colours[stops.Length - 1 - i];
+                }
+                using (var brush = new PathGradientBrush(path) { CenterPoint = new PointF(64, 64), InterpolationColors = blend })
+                    g.FillPath(brush, path);
             }
-            Fill(g, "#fff6f9", "M2 2h3v2h2v2h2v2h2v2h2v2h2v2h2v1h-7v4h2v4h2v1h-4v-2h-2v-4H8v-2H6v2H4v2H2z");
-            Fill(g, "#29252a", "M4 6h2v2h2v2h2v2h2v2h2v1H9v2H7v-1H6v1H4z");
-            Fill(g, "#ff75aa", "M5 10h2v2h2v2H5z");
-        }
-
-        static void Fill(Graphics g, string color, string d)
-        {
-            using (GraphicsPath path = SvgPath.Parse(d))
-            using (var brush = new SolidBrush(ColorTranslator.FromHtml(color)))
-                g.FillPath(brush, path);
-        }
-
-        static void DrawTarget(Graphics g)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            using (var dark = new Pen(Color.FromArgb(204, 0x16, 0x0c, 0x17), 4))
-                g.DrawEllipse(dark, 4, 4, 18, 18);
-            using (var white = new Pen(Color.White, 2))
-                g.DrawEllipse(white, 4, 4, 18, 18);
-            using (var pink = new SolidBrush(ColorTranslator.FromHtml("#ff70a2")))
-                g.FillEllipse(pink, 8.5f, 8.5f, 9, 9);
-            using (var ring = new Pen(ColorTranslator.FromHtml("#291022"), 1.5f))
-                g.DrawEllipse(ring, 8.5f, 8.5f, 9, 9);
         }
     }
 
-    /// <summary>Minimal SVG path reader: M/m, L/l, H/h, V/v and Z only, which is all the built-in art uses.</summary>
+    /// <summary>Minimal SVG path reader: M/m, L/l, H/h, V/v and Z only, which is all the button icons use.</summary>
     internal static class SvgPath
     {
         public static GraphicsPath Parse(string d)

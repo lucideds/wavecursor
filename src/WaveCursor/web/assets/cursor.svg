@@ -1,6 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="28" height="30" viewBox="0 0 28 30" shape-rendering="crispEdges">
-  <path fill="#18151a" stroke="#18151a" stroke-width="2" d="M2 2h4v2h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-7v3h2v4h2v2h-5v-2h-2v-4H8v-2H6v2H4v2H2z"/>
-  <path fill="#fff6f9" d="M2 2h3v2h2v2h2v2h2v2h2v2h2v2h2v2h2v1h-7v4h2v4h2v1h-4v-2h-2v-4H8v-2H6v2H4v2H2z"/>
-  <path fill="#29252a" d="M4 6h2v2h2v2h2v2h2v2h2v1H9v2H7v-1H6v1H4z"/>
-  <path fill="#ff75aa" d="M5 10h2v2h2v2H5z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- The built-in cursor. BuiltinArt in CursorArt.cs draws the same thing: change both. -->
+  <defs>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="64" cy="64" r="64">
+      <stop offset=".68" stop-color="#ff5c9a" stop-opacity=".75"/>
+      <stop offset=".84" stop-color="#ff5c9a" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#ff5c9a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core">
+      <stop offset=".72" stop-color="#fff"/>
+      <stop offset="1" stop-color="#ffe3ee"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="64" fill="url(#glow)"/>
+  <circle cx="64" cy="64" r="46" fill="#ff6fa3"/>
+  <circle cx="64" cy="64" r="31" fill="url(#core)"/>
 </svg>

@@ -36,7 +36,7 @@ namespace WaveCursor.Tests
         [Fact]
         public void HotspotRoundsLikeJavaScript()
         {
-            Assert.Equal(2, CursorResource.Hotspot(30, BuiltinArt.ArrowX));
+            Assert.Equal(2, CursorResource.Hotspot(30, 2.0 / 28));
             Assert.Equal(64, CursorResource.Hotspot(128, .5)); // 63.5 → 64, not banker's 64/63
             Assert.Equal(0, CursorResource.Hotspot(128, 0));
             Assert.Equal(127, CursorResource.Hotspot(128, 1));
@@ -196,7 +196,7 @@ namespace WaveCursor.Tests
         {
             CursorShape shape = CursorShape.Default();
             shape.Click = TrailTune.ClickRing;
-            // The built-in arrow is mostly white, with a pink patch: the pink is its colour.
+            // The built-in cursor is white in the middle with a pink ring: the pink is its colour.
             System.Drawing.Color arrow = System.Drawing.Color.FromArgb(shape.Tune().ClickRgb);
             Assert.True(arrow.R > 200 && arrow.G < 160 && arrow.B > 120, arrow.ToString());
             // Recolouring the cursor recolours the match.
@@ -342,14 +342,15 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
-        public void DefaultShapeUsesBuiltinArrowAndTarget()
+        public void DefaultShapeIsTheBuiltinCursorWithItsTrail()
         {
             CursorPayload payload = CursorShape.Default().ToPayload();
-            Assert.Equal(30, payload.Image.Size);
-            Assert.Equal(2, payload.X);
-            Assert.Equal(2, payload.Y);
-            Assert.Equal(26, payload.Hand.Size);
-            Assert.Null(payload.Tail);
+            Assert.Equal(CursorShape.DefaultSize, payload.Image.Size);
+            Assert.Equal(20, payload.X); // the middle
+            Assert.Equal(20, payload.Y);
+            Assert.Null(payload.Hand);   // links use the same cursor
+            Assert.Equal(64 * 64 * 4, payload.Tail.Length);
+            Assert.True(CursorShape.Default().IsCentred());
         }
     }
 
@@ -431,10 +432,8 @@ namespace WaveCursor.Tests
         public void BuiltinArtRendersAtEverySize()
         {
             for (int n = 16; n <= 128; n += 7)
-                using (BuiltinArt arrow = BuiltinArt.Arrow())
-                    CursorRenderer.Render(arrow, n);
-            using (BuiltinArt target = BuiltinArt.Target())
-                Assert.Equal(26, CursorRenderer.Render(target, 26).Size);
+                foreach (BuiltinArt art in new[] { BuiltinArt.Cursor(), BuiltinArt.Trail(), BuiltinArt.Icon() })
+                    Assert.Equal(n, CursorRenderer.Render(art, n).Size);
         }
     }
 }

@@ -4,7 +4,7 @@ Every setting in wave cursor. For the basics, start with the [README](../README.
 
 ## Choosing a cursor
 
-wave cursor reads osu!stable skin folders, `.osk` files and single PNGs. It looks for osu! in `%LOCALAPPDATA%\osu!`; for any other place, choose **Add osu! folder…** at the end of the skin list.
+wave cursor reads osu!stable skin folders, `.osk` files and single PNGs. It also has a round pink cursor of its own, with a glowing trail, for before you pick one. It looks for osu! in `%LOCALAPPDATA%\osu!`; for any other place, choose **Add osu! folder…** at the end of the skin list.
 
 - **Size:** 16–128 px.
 - **Click point:** the centre, the top left, or any point you click on the image.
@@ -25,7 +25,7 @@ The palette button opens three tabs. Double-click a slider to reset it.
 
 **Trail** changes show at once.
 
-- **Style:** the skin's `cursortrail.png`, dots or a smooth ribbon.
+- **Style:** the skin's `cursortrail.png` (or the built-in cursor's glow), dots or a smooth ribbon.
 - **Colour:** match the cursor's main colour, a hue you pick, or rainbow. A skin's own trail keeps its colours when it matches the cursor.
 - **Length:** 50–600 ms (osu!wave's is 145).
 - **Width:** 25–300%.

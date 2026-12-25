@@ -315,7 +315,7 @@ namespace WaveCursor
             }
             finally { loading = false; }
             tryArea.TrailOn = Draft.Trail;
-            try { tryArea.Texture = Draft.Tail == null ? null : CursorRenderer.ToBitmap(Decode(Draft.Tail, 64)); }
+            try { tryArea.Texture = Draft.TrailTexture() == null ? null : CursorRenderer.ToBitmap(Decode(Draft.TrailTexture(), 64)); }
             catch { tryArea.Texture = null; }
             Changed();
             app.SyncTrail();
@@ -333,7 +333,6 @@ namespace WaveCursor
             Draft.Corner = anchor.SelectedIndex == 1;
             if (Draft.Corner) Draft.X = Draft.Y = 0;
             else Draft.Centre();
-            if (Draft.Corner && Draft.Image == null) { Draft.X = BuiltinArt.ArrowX; Draft.Y = BuiltinArt.ArrowY; }
             Changed();
         }
 
