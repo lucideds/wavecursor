@@ -298,6 +298,8 @@ namespace WaveCursor
             if (m.TryGetValue("mirror", out mirror) && mirror is bool) Draft.Mirror = (bool)mirror;
             object shrink;
             if (m.TryGetValue("shrink", out shrink) && shrink is bool) Draft.Shrink = (bool)shrink;
+            object grow;
+            if (m.TryGetValue("grow", out grow) && grow is bool) Draft.Grow = (bool)grow && !Draft.Shrink;
             // Each value is taken only when it is in range; anything else keeps the current one.
             Draft.TrailLength = InRange(m, "trailLength", Draft.TrailLength, CursorTrail.MinLife, CursorTrail.MaxLife);
             Draft.TrailWidth = InRange(m, "trailWidth", Draft.TrailWidth, CursorTrail.MinWidth, CursorTrail.MaxWidth);
@@ -312,6 +314,7 @@ namespace WaveCursor
             Draft.ClickOpacity = InRange(m, "clickOpacity", Draft.ClickOpacity, TrailTune.MinClickOpacity, TrailTune.MaxClickOpacity);
             Draft.Buttons = InRange(m, "buttons", Draft.Buttons, TrailTune.ButtonsBoth, TrailTune.ButtonsAll);
             Draft.ShrinkSize = InRange(m, "shrinkSize", Draft.ShrinkSize, TrailTune.MinShrink, TrailTune.MaxShrink);
+            Draft.GrowSize = InRange(m, "growSize", Draft.GrowSize, TrailTune.MinGrow, TrailTune.MaxGrow);
             Draft.ClickColour = InRange(m, "clickColour", Draft.ClickColour, CursorShape.ClickMatchCursor, CursorShape.ClickCustom);
             Draft.ClickRgb = InRange(m, "clickRgb", Draft.ClickRgb, 0, 0xFFFFFF);
             Draft.Hue = InRange(m, "hue", Draft.Hue, CursorRenderer.MinHue, CursorRenderer.MaxHue);
@@ -320,6 +323,7 @@ namespace WaveCursor
             Draft.Opacity = InRange(m, "opacity", Draft.Opacity, CursorShape.MinOpacity, 100);
             Draft.Edge = InRange(m, "edge", Draft.Edge, Look.EdgeNone, Look.EdgeShadow);
             Draft.Cycle = InRange(m, "cycle", Draft.Cycle, 0, CursorShape.MaxCycleSeconds);
+            Draft.Spin = InRange(m, "spin", Draft.Spin, 0, CursorShape.MaxSpinSeconds);
             EndChangedSession();
             app.SyncTrail();
         }
@@ -352,6 +356,7 @@ namespace WaveCursor
                         { "clickColour", Draft.ClickColour }, { "clickRgb", Draft.ClickRgb },
                         { "clickSize", Draft.ClickSize }, { "clickLength", Draft.ClickLength }, { "clickOpacity", Draft.ClickOpacity },
                         { "buttons", Draft.Buttons }, { "shrink", Draft.Shrink }, { "shrinkSize", Draft.ShrinkSize },
+                        { "grow", Draft.Grow }, { "growSize", Draft.GrowSize }, { "spin", Draft.Spin },
                         { "image", Draft.Image == null ? null : "data:image/png;base64," + Draft.Image },
                         { "tail", Draft.TrailTexture() == null ? null : "data:image/png;base64," + Draft.TrailTexture() },
                     } },

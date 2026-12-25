@@ -316,7 +316,10 @@
     if(!draft||!draft.preview||pressed){ghost.hidden=true;return}
     const k=1/devicePixelRatio,look=lookOf(draft)
     ghost.style.width=ghost.style.height=draft.size*k+'px'
-    place(ghost,e.clientX-hotX(draft.size,draft.x,look)*k,e.clientY-hotY(draft.size,draft.y,look)*k)
+    const x=hotX(draft.size,draft.x,look),y=hotY(draft.size,draft.y,look)
+    // Turned around the middle of the click point's pixel, like CursorResource.Posed.
+    ghost.style.transformOrigin=(x+.5)*k+'px '+(y+.5)*k+'px'
+    ghost.style.transform='translate3d('+(e.clientX-x*k)+'px,'+(e.clientY-y*k)+'px,0) rotate('+angle+'deg)'
     ghost.hidden=false
   }
   function hideGhost(){
@@ -489,13 +492,13 @@
     const img=state.preview
     const k=1/devicePixelRatio,look=lookOf(state)
     const size=img?state.size:26
-    const x=(img?hotX(size,state.x,look):round((size-1)*.5))*k,y=(img?hotY(size,state.y,look):round((size-1)*.5))*k
+    const x=(img?hotX(size,state.x,look):round((size-1)*.5))*k,y=(img?hotY(size,state.y,look):round((size-1)*.5))*k,mid=.5*k
     press=overlay('wavePress',layer)
     pressState=state
     const face=document.createElement('i')
-    face.style.cssText='width:'+size*k+'px;height:'+size*k+'px;left:-'+x+'px;top:-'+y+'px;transform-origin:'+x+'px '+y+'px'
-    // Shrink while pressed shows what Windows will do; otherwise the preview's own press feedback.
-    if(state.shrink){press.classList.add('shrink');face.style.setProperty('--press',state.shrinkSize/100)}
+    face.style.cssText='width:'+size*k+'px;height:'+size*k+'px;left:-'+x+'px;top:-'+y+'px;transform-origin:'+(x+mid)+'px '+(y+mid)+'px'
+    face.style.setProperty('--press',(state.shrink?state.shrinkSize:state.grow?state.growSize:100)/100)
+    face.style.rotate=angle+'deg'
     if(img)face.style.backgroundImage='url("'+(ghost.src||img)+'")'
     else{
       press.classList.add('pulse')
@@ -519,7 +522,7 @@
       return
     }
     const layer=editor
-    if(e.type==='pointerdown'&&(!state.shrink&&!state.click||counts(state,e.button))){
+    if(e.type==='pointerdown'&&(!state.shrink&&!state.grow&&!state.click||counts(state,e.button))){
       expand(e,state,layer)
       if(state.click)ripple(e,state,layer)
     }
@@ -567,6 +570,7 @@
     brightness:{text:v=>signed(v,'%'),reset:0,look:true},
     opacity:{text:v=>v+'%',reset:100,look:true},
     cycle:{text:v=>v?v+' s':'Off',reset:0,look:true},
+    spin:{text:v=>v?v+' s':'Off',reset:0,look:true},
     trailHue:{text:v=>signed(v,'°'),reset:0},
     trailLength:{text:v=>v+' ms',reset:145},
     trailWidth:{text:v=>v+'%',reset:100},
@@ -575,36 +579,59 @@
     clickLength:{text:v=>v+' ms',reset:350},
     clickOpacity:{text:v=>v+'%',reset:100},
     shrinkSize:{text:v=>v+'%',reset:80},
+    growSize:{text:v=>v+'%',reset:130},
   }
-  const lookKeys=new Set(['hue','saturation','brightness','opacity','cycle','edge','mirror'])
+  const lookKeys=new Set(['hue','saturation','brightness','opacity','cycle','spin','edge','mirror'])
   const bound=[...document.querySelectorAll('[data-key]')]
 
   function report(){
     const data={size:draft.size,x:draft.x,y:draft.y,corner:draft.corner,allPointers:!!draft.allPointers,keepText:!!draft.keepText}
     for(const el of bound)data[el.dataset.key]=draft[el.dataset.key]
     data.clickRgb=draft.clickRgb
+    data.shrink=!!draft.shrink
+    data.grow=!!draft.grow
     send('change',data)
   }
   function progress(el,value){
     el.style.setProperty('--progress',(value-el.min)/(el.max-el.min)*100+'%')
   }
-  // Colour cycle preview: frames are drawn when first shown and kept until the cursor changes.
-  let cycleTimer=0,cycleFrame=0,frames=[]
-  function stopCycle(){clearInterval(cycleTimer);cycleTimer=0;frames=[];cycleFrame=0}
-  function startCycle(){
-    stopCycle()
-    if(!draft||!draft.cycle)return
-    const look=lookOf(draft),state=draft,img=bitmap
-    cycleTimer=setInterval(()=>{
-      if(state!==draft)return stopCycle()
-      cycleFrame=(cycleFrame+1)%24
-      if(!frames[cycleFrame]){
-        const shifted=Object.assign({},look,{hue:look.hue+cycleFrame*15})
-        try{frames[cycleFrame]=[render(img,96,null,shifted),render(img,state.size,null,shifted)]}catch{return stopCycle()}
+  // Colour cycle and spin preview: the same loop as Motion in the app (which uses fewer frames for very large cursors).
+  // Hue frames are drawn when first shown and kept until the cursor changes; turning is left to CSS.
+  let motionTimer=0,frames=new Map(),angle=0
+  function motionOf(s){
+    const cycle=s.cycle*1000,spin=s.spin*1000,loop=Math.max(cycle,spin)
+    const hueTurns=cycle?round(loop/cycle):0,spinTurns=spin?round(loop/spin):0
+    if(!spin){
+      const jiffies=Math.max(1,Math.round(loop*.06/24))
+      return {frames:24,jiffies,hueTurns,spinTurns}
+    }
+    const jiffies=Math.max(2,Math.ceil(loop*.06/(120*Math.min(2,spinTurns))))
+    return {frames:Math.max(2,round(loop*.06/jiffies)),jiffies,hueTurns,spinTurns}
+  }
+  function stopMotion(){clearInterval(motionTimer);motionTimer=0;frames=new Map();angle=0}
+  function startMotion(){
+    stopMotion()
+    if(!draft||!draft.cycle&&!draft.spin)return
+    const look=lookOf(draft),state=draft,img=bitmap,m=motionOf(draft),start=performance.now()
+    motionTimer=setInterval(()=>{
+      if(state!==draft)return stopMotion()
+      const frame=Math.floor((performance.now()-start)/(m.jiffies*1000/60))%m.frames
+      if(m.hueTurns){
+        const hue=Math.floor(360*m.hueTurns*frame/m.frames)%360
+        if(!frames.has(hue)){
+          const shifted=Object.assign({},look,{hue:look.hue+hue})
+          try{frames.set(hue,[render(img,96,null,shifted),render(img,state.size,null,shifted)])}catch{return stopMotion()}
+        }
+        pointImg.src=frames.get(hue)[0]
+        ghost.src=frames.get(hue)[1]
+        if(press&&pressState===state)press.firstChild.style.backgroundImage='url("'+ghost.src+'")'
       }
-      pointImg.src=frames[cycleFrame][0]
-      ghost.src=frames[cycleFrame][1]
-    },draft.cycle*1000/24)
+      if(m.spinTurns){
+        angle=360*m.spinTurns*frame/m.frames%360
+        if(press&&pressState===state)press.firstChild.style.rotate=angle+'deg'
+        else if(lastTry)showGhost(lastTry)
+      }
+    },m.jiffies*1000/60)
   }
   function drawEditor(){
     byId('cursorName').textContent=draft.name
@@ -623,8 +650,10 @@
     }
     byId('cursorTrailHueRow').hidden=draft.trailColour!==1
     for(const row of ['cursorClickColourRow','cursorClickSizeRow','cursorClickLengthRow','cursorClickOpacityRow'])byId(row).hidden=!draft.click
+    byId('cursorPress').value=draft.shrink?'shrink':draft.grow?'grow':'none'
     byId('cursorShrinkSizeRow').hidden=!draft.shrink
-    byId('cursorButtonsRow').hidden=!draft.click&&!draft.shrink
+    byId('cursorGrowSizeRow').hidden=draft.shrink||!draft.grow
+    byId('cursorButtonsRow').hidden=!draft.click&&!draft.shrink&&!draft.grow
     byId('cursorClickRgbRow').hidden=!draft.click||draft.clickColour!==2
     byId('cursorClickRgb').value=hex(draft.clickRgb)
     byId('cursorClickRgbValue').textContent=hex(draft.clickRgb).toUpperCase()
@@ -649,7 +678,7 @@
     }catch{draft.mainColour=null}
     ghost.src=draft.preview
     if(lastTry)showGhost(lastTry)
-    startCycle()
+    startMotion()
   }
   async function change(state){
     const id=++revision
@@ -856,6 +885,12 @@
   typeValue(byId('cursorValue'),byId('cursorSize'),v=>{draft.size=v;drawEditor();report()})
   for(const el of bound)if(el.type==='range')typeValue(el.nextElementSibling,el,v=>set(el.dataset.key,v))
   byId('cursorClickRgb').oninput=e=>set('clickRgb',parseInt(e.target.value.slice(1),16))
+  byId('cursorPress').onchange=e=>{
+    draft.shrink=e.target.value==='shrink'
+    draft.grow=e.target.value==='grow'
+    drawEditor()
+    report()
+  }
   byId('cursorPointers').onchange=e=>{
     draft.allPointers=e.target.value!=='two'
     draft.keepText=e.target.value==='most'

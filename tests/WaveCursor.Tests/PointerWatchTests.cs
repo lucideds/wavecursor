@@ -57,7 +57,7 @@ namespace WaveCursor.Tests
         public void AnAnimatedCursorKeepsItsLook()
         {
             string file = Path.Combine(Path.GetTempPath(), "wavecursor-test-" + Guid.NewGuid().ToString("N") + ".ani");
-            File.WriteAllBytes(file, CursorSession.Animated(Blob(32), 1000));
+            File.WriteAllBytes(file, new Motion(1000, 0, 32, 2).Animated(Blob(32)));
             IntPtr first = IntPtr.Zero, second = IntPtr.Zero;
             try
             {

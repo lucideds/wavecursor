@@ -21,6 +21,7 @@ namespace WaveCursor
         public const int DefaultClickOpacity = 100, MinClickOpacity = 10, MaxClickOpacity = 100;
         public const int ButtonsBoth = 0, ButtonsPrimary = 1, ButtonsAll = 2;
         public const int ShrinkOff = 0, DefaultShrink = 80, MinShrink = 50, MaxShrink = 95;
+        public const int DefaultGrow = 130, MinGrow = 105, MaxGrow = 150; // osu! grows a cursor to 130 %
 
         public int Life = CursorTrail.DefaultLife;     // ms
         public int Width = CursorTrail.DefaultWidth;   // % of osu!wave's width
@@ -35,7 +36,7 @@ namespace WaveCursor
         public int ClickLength = DefaultClickLength;   // ms the effect lasts
         public int ClickOpacity = DefaultClickOpacity; // % of its normal opacity
         public int Buttons = ButtonsBoth;              // which buttons count as a press: left and right, the primary one, or all three
-        public int Shrink = ShrinkOff;                 // the pointer's size while a button is held (%), or 0 to leave it alone
+        public int Shrink = ShrinkOff;                 // the pointer's size while a button is held (%, over 100 to grow), or 0 to leave it alone
         public int TrailRgb = -1;                      // the dots' and ribbon's colour as 0xRRGGBB, or -1 for pink turned by Hue
 
         public bool IsValid()
@@ -50,7 +51,7 @@ namespace WaveCursor
                    ClickOpacity >= MinClickOpacity && ClickOpacity <= MaxClickOpacity &&
                    Buttons >= ButtonsBoth && Buttons <= ButtonsAll &&
                    TrailRgb >= -1 && TrailRgb <= 0xFFFFFF &&
-                   (Shrink == ShrinkOff || Shrink >= MinShrink && Shrink <= MaxShrink);
+                   (Shrink == ShrinkOff || Shrink >= MinShrink && Shrink <= MaxShrink || Shrink >= MinGrow && Shrink <= MaxGrow);
         }
 
         public override string ToString()
@@ -79,7 +80,7 @@ namespace WaveCursor
 
         public TrailTune Clone() { return (TrailTune)MemberwiseClone(); }
 
-        /// <summary>The helper polls the mouse buttons for a click effect or a pointer that shrinks.</summary>
+        /// <summary>The helper polls the mouse buttons for a click effect or a pointer that shrinks or grows.</summary>
         public bool WatchesButtons { get { return Click != ClickOff || Shrink != ShrinkOff; } }
 
         public bool SameLook(TrailTune other)

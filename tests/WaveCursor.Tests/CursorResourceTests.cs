@@ -110,8 +110,9 @@ namespace WaveCursor.Tests
             Assert.Equal("145 100 100 2 0 0 0 0 -1 100 350 100 0 0 -1", lines[5]);
             Assert.Equal("two", lines[6]);     // arrow and link only
             Assert.Equal("0", lines[7]);       // a still cursor
-            Assert.Equal("", lines[8]);
-            Assert.Equal(9, lines.Length);
+            Assert.Equal("0", lines[8]);       // that doesn't spin
+            Assert.Equal("", lines[9]);
+            Assert.Equal(10, lines.Length);
         }
 
         [Fact]
@@ -327,14 +328,14 @@ namespace WaveCursor.Tests
         public void ColourCycleIsAValidAnimatedCursor()
         {
             byte[] blob = CursorResource.Build(Square(32), 3, 4);
-            byte[] ani = CursorSession.Animated(blob, 2400, 24);
+            byte[] ani = new Motion(2400, 0, 32, 2).Animated(blob);
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(ani, 0, 4));
             Assert.Equal(ani.Length - 8, BitConverter.ToInt32(ani, 4));
             Assert.Equal("ACON", System.Text.Encoding.ASCII.GetString(ani, 8, 4));
             Assert.Equal(24, BitConverter.ToInt32(ani, 24));   // frames
             Assert.Equal(6, BitConverter.ToInt32(ani, 48));    // 2.4 s / 24 frames = 100 ms = 6 jiffies
             // The first frame is a .cur with the blob's hotspot.
-            int first = 12 + 8 + 36 + 12;
+            int first = Motion.OrderAt + 4 * 24 + 12;
             Assert.Equal("icon", System.Text.Encoding.ASCII.GetString(ani, first, 4));
             Assert.Equal(2, BitConverter.ToInt16(ani, first + 8 + 2));
             Assert.Equal(3, BitConverter.ToUInt16(ani, first + 8 + 10));

@@ -59,6 +59,7 @@
       <label class="cursorRow">Brightness<input type="range" id="cursorBrightness" data-key="brightness" min="-100" max="100" step="1"><output></output></label>
       <label class="cursorRow">Opacity<input type="range" id="cursorOpacity" data-key="opacity" min="30" max="100" step="1"><output></output></label>
       <label class="cursorRow">Colour cycle<input type="range" id="cursorCycle" data-key="cycle" min="0" max="20" step="1"><output></output></label>
+      <label class="cursorRow">Spin<input type="range" id="cursorSpin" data-key="spin" min="0" max="20" step="1"><output></output></label>
       <label class="cursorRow">Edge
         <select id="cursorEdge" data-key="edge">
           <option value="0">None</option>
@@ -124,8 +125,15 @@
       <label class="cursorRow" id="cursorClickRgbRow">Custom colour
         <span class="cursorSwatch"><input type="color" id="cursorClickRgb"><output id="cursorClickRgbValue" for="cursorClickRgb"></output></span>
       </label>
-      <label class="cursorRow">Shrink while pressed<input type="checkbox" id="cursorShrink" data-key="shrink"></label>
+      <label class="cursorRow">While pressed
+        <select id="cursorPress">
+          <option value="none">No change</option>
+          <option value="shrink">Shrink</option>
+          <option value="grow">Grow</option>
+        </select>
+      </label>
       <label class="cursorRow" id="cursorShrinkSizeRow">Pressed size<input type="range" id="cursorShrinkSize" data-key="shrinkSize" min="50" max="95" step="5"><output></output></label>
+      <label class="cursorRow" id="cursorGrowSizeRow">Pressed size<input type="range" id="cursorGrowSize" data-key="growSize" min="105" max="150" step="5"><output></output></label>
       <label class="cursorRow" id="cursorButtonsRow">Buttons
         <select id="cursorButtons" data-key="buttons">
           <option value="0">Left and right</option>

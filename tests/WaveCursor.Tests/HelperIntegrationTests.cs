@@ -134,12 +134,26 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
-        public void CheckModeWithEveryCustomisation()
+        public void CheckModeWithEveryCustomisation() { CheckEverything(CursorShape.DefaultSize, 0, .5, true); }
+
+        /// <summary>The helper loads every step of a press at both ends of its range, moving and still.</summary>
+        [Theory]
+        [InlineData(40, 10, .5)]
+        [InlineData(128, 10, 0)] // the largest canvas
+        [InlineData(16, 2, 1)]
+        public void CheckModeWithASpinningCursor(int size, int spin, double point)
+        {
+            CheckEverything(size, spin, point, true);
+            CheckEverything(size, spin, point, false);
+        }
+
+        void CheckEverything(int size, int spin, double point, bool cycle)
         {
             CursorShape shape = CursorShape.Default();
+            shape.Size = size; shape.Spin = spin; shape.X = shape.Y = point;
             shape.Trail = true;
             shape.Hue = 120; shape.Saturation = 50; shape.Brightness = -20; shape.Opacity = 80;
-            shape.Edge = Look.EdgeShadow; shape.Mirror = true; shape.Cycle = 3;
+            shape.Edge = Look.EdgeShadow; shape.Mirror = true; shape.Cycle = cycle ? 3 : 0;
             shape.AllPointers = true; shape.KeepText = true;
             shape.TrailStyle = TrailTune.StyleRibbon; shape.TrailColour = CursorShape.ColourRainbow; shape.Click = TrailTune.ClickPulse; shape.Shrink = true; shape.ShrinkSize = 50;
             using (Process helper = Start("--check"))

@@ -59,12 +59,10 @@ dialog[open]{animation:waveFade .17s ease-out}
 .waveTrail,.wavePress{position:fixed;inset:0 auto auto 0;z-index:200;pointer-events:none;width:0;height:0}
 .waveTrail canvas{position:absolute;pointer-events:none}
 .wavePress{z-index:201}
-.wavePress i{display:block;position:absolute;background:center/contain no-repeat;scale:1.22;transition:scale .09s ease-out}
-.wavePress.released i{scale:1;transition:scale .14s ease-out}
-/* Shrink while pressed eases in and out over 100 ms, like the helper (CursorSession.Shrink, EaseInOut). */
-.wavePress.shrink i,.wavePress.shrink.released i{transition:scale .1s cubic-bezier(.65,0,.35,1)}
-.wavePress.shrink i{scale:var(--press)}
-.wavePress.shrink.released i{scale:1}
+.wavePress i{display:block;position:absolute;background:center/contain no-repeat}
+/* The size while pressed eases in and out over 100 ms, like the helper (CursorSession.Press, EaseInOut). */
+.wavePress i{scale:var(--press,1);transition:scale .1s cubic-bezier(.65,0,.35,1)}
+.wavePress.released i{scale:1}
 @starting-style{.wavePress i{scale:1}}
 .wavePress.pulse i{border-radius:50%;border:2px solid var(--pink);animation:cursorPulse .24s ease-out both}
 @keyframes cursorPulse{from{scale:.45;opacity:.9}to{scale:1.6;opacity:0}}

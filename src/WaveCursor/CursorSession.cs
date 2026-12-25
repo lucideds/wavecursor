@@ -1,13 +1,14 @@
 // Ported from osu!wave scripts/cursor-session.cs, Copyright (c) 2026 tohrumeow, MIT License.
 //
 // Temporary arrow and link pointers. EOF, including a crash of the UI process, ends the session.
-// Never change the registry or install input hooks. The click effect and shrinking only poll whether a button is down.
+// Never change the registry or install input hooks. The click effect and press options only poll whether a button is down.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace WaveCursor
 {
@@ -36,24 +37,28 @@ namespace WaveCursor
         /// <summary>The live shared handle Windows currently uses for the arrow pointer.</summary>
         public static IntPtr CurrentArrow() { return LoadCursorW(IntPtr.Zero, (IntPtr)Arrow); }
 
-        sealed class Pointer : IDisposable
+        /// <summary>
+        /// The image one or more pointers show: still or animated, at full size and at every step of a press. While a
+        /// button is held a pointer goes through Steps sizes, the last at the chosen one, and back when it is let go.
+        /// </summary>
+        sealed class Face : IDisposable
         {
-            readonly int id, cycle;
-            readonly byte[] data;
-            readonly string animated;
-            IntPtr replacement, saved;
-            bool applied;
-            ulong? print; // what the full-size pointer looks like once Windows has it
-            // While a button is held the pointer steps through shrunk copies (Steps of them, the last at the
-            // chosen size), then back. Each step is built once per size and kept until the size changes.
             public const int Steps = 8;
-            readonly byte[][] steps = new byte[Steps + 1][];
-            readonly string[] stepFiles = new string[Steps + 1];
-            int stepsPercent;
-            /// <summary>The step on screen: 0 is the full-size pointer, Steps the shrunk one.</summary>
-            public int Step { get; private set; }
-            public readonly int Size;
-            public IntPtr Shared { get { return LoadCursorW(IntPtr.Zero, (IntPtr)id); } }
+            public readonly Motion Motion;
+            readonly byte[] data;
+            readonly string file;           // the full-size animation
+            readonly byte[][] steps = new byte[Steps + 1][]; // still cursors only: a moving one needs a new frame each time
+            int percent;
+            // The animation at the pressed size. It can take a while to draw, so it is made in the background at the
+            // first press, and the pointer holds still until it is there.
+            Task<string> held;
+
+            public Face(byte[] blob, int cycle, int spin, int pointers)
+            {
+                data = spin == 0 ? blob : CursorResource.Room(blob);
+                Motion = new Motion(cycle, spin, BitConverter.ToInt32(data, 8), pointers);
+                if (Motion.Moves) file = AnimatedFile(100);
+            }
             /// <summary>Reads one base64 RT_CURSOR line and checks its exact shape.</summary>
             public static byte[] ReadBlob()
             {
@@ -67,63 +72,111 @@ namespace WaveCursor
                     data.Length != 44 + 4 * n * n + ((n + 31) / 32) * 4 * n) throw new ArgumentException();
                 return data;
             }
-            /// <summary>Each role needs its own handle: SetSystemCursor consumes it.</summary>
-            public Pointer(int id, byte[] data, string animated, int cycle)
+            /// <summary>Writes the animation to a temp file: LoadImage can't load one from memory (LR_LOADFROMFILE).</summary>
+            string AnimatedFile(int size)
             {
-                this.id = id;
-                this.data = data;
-                this.animated = animated;
-                this.cycle = cycle;
-                Size = BitConverter.ToInt32(data, 8);
-                replacement = Load(data, animated);
-                if (replacement == IntPtr.Zero) throw new InvalidOperationException();
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wavecursor-" + Guid.NewGuid().ToString("N") + ".ani");
+                System.IO.File.WriteAllBytes(path, Motion.Animated(data, size));
+                return path;
             }
-            // An animated cursor can only be loaded from a file (LR_LOADFROMFILE); its frames are the same size.
-            static IntPtr Load(byte[] blob, string file)
+            static IntPtr Load(byte[] blob)
             {
                 int n = BitConverter.ToInt32(blob, 8);
-                return file != null ? LoadImageW(IntPtr.Zero, file, 2, 0, 0, 0x10) :
-                    CreateIconFromResourceEx(blob, (uint)blob.Length, false, 0x30000, n, n, 0);
+                return CreateIconFromResourceEx(blob, (uint)blob.Length, false, 0x30000, n, n, 0);
             }
-            /// <summary>The size of step k of Steps on the way down to percent, in even steps of size.</summary>
-            public static int StepPercent(int percent, int k)
+            IntPtr Load(string path, int frame)
+            {
+                using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                {
+                    byte[] order = Motion.Order(frame);
+                    stream.Position = Motion.OrderAt;
+                    stream.Write(order, 0, order.Length);
+                }
+                return LoadImageW(IntPtr.Zero, path, 2, 0, 0, 0x10);
+            }
+            /// <summary>The size of step k of Steps on the way to percent, in even steps of size.</summary>
+            static int StepPercent(int percent, int k)
             {
                 return (int)Math.Floor(100 - (100 - percent) * (double)k / Steps + 0.5);
             }
+            public IntPtr Full(int frame) { return file != null ? Load(file, frame) : Load(data); }
+            /// <summary>Whether the pressed size moves already (a still cursor has nothing to wait for).</summary>
+            public bool HeldReady(int size) { return size == percent && held != null && held.Status == TaskStatus.RanToCompletion; }
+            /// <summary>Step k of the way to size, starting at (or, for steps on the way, holding) an animation's frame.</summary>
+            public IntPtr Pressed(int size, int k, int frame)
+            {
+                if (size != percent) { Forget(); percent = size; }
+                if (!Motion.Moves) return Load(steps[k] ?? (steps[k] = CursorResource.Posed(data, StepPercent(size, k), 0)));
+                if (held == null) held = Task.Run(() => AnimatedFile(size));
+                if (k == Steps && HeldReady(size)) return Load(held.Result, frame);
+                return Load(Motion.Frame(data, StepPercent(size, k), frame));
+            }
+            /// <summary>Check mode: loads every step without showing it. False if Windows refuses one.</summary>
+            public bool Verify(int size)
+            {
+                bool ok = true;
+                for (int k = 1; k <= Steps; k++) ok &= Discard(Pressed(size, k, k % Motion.Frames));
+                if (Motion.Moves)
+                {
+                    held.Wait();
+                    ok &= Discard(Pressed(size, Steps, Motion.Frames - 1)) && Discard(Full(Motion.Frames - 1));
+                }
+                return ok;
+            }
+            static bool Discard(IntPtr handle) { return handle != IntPtr.Zero && DestroyCursor(handle); }
             void Forget()
             {
-                for (int k = 1; k <= Steps; k++)
-                {
-                    DeleteQuietly(stepFiles[k]);
-                    stepFiles[k] = null;
-                    steps[k] = null;
-                }
+                Array.Clear(steps, 0, steps.Length);
+                Task<string> old = held;
+                held = null;
+                if (old != null) old.ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) DeleteQuietly(t.Result); else { var _ = t.Exception; } });
             }
-            void Build(int percent, int k)
+            public void Dispose()
             {
-                if (stepsPercent != percent) { Forget(); stepsPercent = percent; }
-                if (steps[k] != null) return;
-                steps[k] = CursorResource.Shrunk(data, StepPercent(percent, k));
-                stepFiles[k] = cycle != 0 ? AnimatedFile(steps[k], cycle) : null;
+                DeleteQuietly(file);
+                if (held == null) return;
+                try { if (held.Wait(3000)) DeleteQuietly(held.Result); } catch { }
             }
-            /// <summary>Builds every shrunk step (and its animated file) without showing it; check mode uses this.</summary>
-            public void PrepareShrunk(int percent)
+        }
+
+        sealed class Pointer : IDisposable
+        {
+            readonly int id;
+            readonly Face face;
+            IntPtr replacement, saved;
+            bool applied;
+            ulong? print; // what the full-size pointer looks like once Windows has it
+            /// <summary>The step on screen: 0 is the full-size pointer, Face.Steps the pressed one.</summary>
+            public int Step { get; private set; }
+            int stepSize;    // the pressed size Step belongs to
+            bool stepMoves;  // the pressed animation is on, not a still of it
+            // Where an animation is: it was at frame first when it came on screen at since (ms).
+            int first;
+            double since;
+            public IntPtr Shared { get { return LoadCursorW(IntPtr.Zero, (IntPtr)id); } }
+            /// <summary>Each role needs its own handle: SetSystemCursor consumes it.</summary>
+            public Pointer(int id, Face face)
             {
-                for (int k = 1; k <= Steps; k++) Build(percent, k);
+                this.id = id;
+                this.face = face;
+                replacement = face.Full(0);
+                if (replacement == IntPtr.Zero) throw new InvalidOperationException();
             }
-            /// <summary>Shows step k (0 = full size) of the way down to percent. False if Windows refused it.</summary>
-            public bool ShowStep(int percent, int k)
+            int FrameAt(double now) { return (int)((first + Math.Floor(Math.Max(0, now - since) / face.Motion.FrameTime)) % face.Motion.Frames); }
+            /// <summary>Windows starts an animation over whenever its pointer comes on screen.</summary>
+            public void CameOnScreen(double now) { since = now; }
+            /// <summary>Shows step k (0 = full size) of the way to size. False if Windows refused it.</summary>
+            public bool ShowStep(int size, int k, double now)
             {
-                if (!applied || (k == Step && (k == 0 || stepsPercent == percent))) return true;
-                IntPtr handle;
-                if (k == 0) handle = Load(data, animated);
-                else
-                {
-                    Build(percent, k);
-                    handle = Load(steps[k], stepFiles[k]);
-                }
-                if (!Swap(handle)) return false;
+                bool moves = k == Face.Steps && face.HeldReady(size);
+                if (!applied || (k == Step && (k == 0 || stepSize == size && stepMoves == moves))) return true;
+                int frame = FrameAt(now);
+                if (!Swap(k == 0 ? face.Full(frame) : face.Pressed(size, k, frame))) return false;
                 Step = k;
+                stepSize = size;
+                stepMoves = moves;
+                if (k == 0 || moves) { first = frame; since = now; } // the stills between leave the animation's clock running
+                if (k == 0) print = PointerPrint.Of(Shared);         // it may start at another frame than before
                 return true;
             }
             bool Swap(IntPtr handle)
@@ -155,7 +208,7 @@ namespace WaveCursor
                 print = PointerPrint.Of(Shared);
             }
             /// <summary>
-            /// Something else set this pointer since. Always false while it is shrunk (the press ends by loading the
+            /// Something else set this pointer since. Always false while it is pressed (the press ends by loading the
             /// full-size pointer again anyway) and when either look can't be read.
             /// </summary>
             public bool Replaced
@@ -168,9 +221,12 @@ namespace WaveCursor
                 }
             }
             /// <summary>Sets the full-size pointer again after something else replaced it.</summary>
-            public void PutBack()
+            public void PutBack(double now)
             {
-                if (Swap(Load(data, animated))) print = PointerPrint.Of(Shared);
+                if (!Swap(face.Full(0))) return;
+                first = 0;
+                since = now;
+                print = PointerPrint.Of(Shared);
             }
             public bool Applied { get { return applied; } }
             /// <summary>
@@ -179,7 +235,6 @@ namespace WaveCursor
             /// </summary>
             public void Dispose()
             {
-                Forget();
                 if (replacement != IntPtr.Zero) DestroyCursor(replacement);
                 if (applied)
                 {
@@ -219,58 +274,10 @@ namespace WaveCursor
             finally { stop = true; changed.Set(); }
         }
 
-        /// <summary>
-        /// A RIFF ACON (.ani) file that walks the cursor round the colour wheel: <paramref name="frames"/> hue-shifted
-        /// copies of one RT_CURSOR blob, each stored as a .cur file, shown for <paramref name="cycle"/> / frames ms.
-        /// </summary>
-        internal static byte[] Animated(byte[] blob, int cycle, int frames = 24)
-        {
-            int n = BitConverter.ToInt32(blob, 8);
-            int jiffies = Math.Max(1, (int)Math.Round(cycle * 60.0 / 1000 / frames));
-            var icons = new System.IO.MemoryStream();
-            var w = new System.IO.BinaryWriter(icons);
-            for (int f = 0; f < frames; f++)
-            {
-                byte[] dib = new byte[blob.Length - 4];
-                Buffer.BlockCopy(blob, 4, dib, 0, dib.Length);
-                CursorRenderer.ShiftHue(dib, 40, 4 * n * n, f * 360 / frames);
-                int cur = 6 + 16 + dib.Length;
-                w.Write(System.Text.Encoding.ASCII.GetBytes("icon")); w.Write(cur);
-                w.Write((short)0); w.Write((short)2); w.Write((short)1);                // ICONDIR: a cursor with one image
-                w.Write((byte)n); w.Write((byte)n); w.Write((byte)0); w.Write((byte)0);
-                w.Write(BitConverter.ToUInt16(blob, 0)); w.Write(BitConverter.ToUInt16(blob, 2)); // hotspot
-                w.Write(dib.Length); w.Write(22);
-                w.Write(dib);
-                if ((cur & 1) != 0) w.Write((byte)0);
-            }
-            w.Flush();
-            var ani = new System.IO.MemoryStream();
-            var o = new System.IO.BinaryWriter(ani);
-            byte[] list = icons.ToArray();
-            o.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); o.Write(4 + 8 + 36 + 12 + list.Length);
-            o.Write(System.Text.Encoding.ASCII.GetBytes("ACON"));
-            o.Write(System.Text.Encoding.ASCII.GetBytes("anih")); o.Write(36);
-            o.Write(36); o.Write(frames); o.Write(frames); o.Write(0); o.Write(0); o.Write(0); o.Write(0);
-            o.Write(jiffies); o.Write(1);                                                  // AF_ICON: frames are .cur data
-            o.Write(System.Text.Encoding.ASCII.GetBytes("LIST")); o.Write(4 + list.Length);
-            o.Write(System.Text.Encoding.ASCII.GetBytes("fram"));
-            o.Write(list);
-            o.Flush();
-            return ani.ToArray();
-        }
-
-        /// <summary>Writes an animated cursor to a temp file for LoadImage; the caller deletes it.</summary>
-        static string AnimatedFile(byte[] blob, int cycle)
-        {
-            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wavecursor-" + Guid.NewGuid().ToString("N") + ".ani");
-            System.IO.File.WriteAllBytes(path, Animated(blob, cycle));
-            return path;
-        }
-
         static void Run(bool check)
         {
             uint owner = uint.Parse(Console.ReadLine());
-            byte[] arrowData = Pointer.ReadBlob(), handData = Pointer.ReadBlob();
+            byte[] arrowData = Face.ReadBlob(), handData = Face.ReadBlob();
             string tail = Console.ReadLine();
             byte[] texture = tail == "dot" ? null : Convert.FromBase64String(tail);
             if (texture != null && texture.Length != 64 * 64 * 4) throw new ArgumentException();
@@ -278,24 +285,19 @@ namespace WaveCursor
             tune = TrailTune.Parse(Console.ReadLine());
             string roles = Console.ReadLine();
             if (roles != CursorPayload.RolesTwo && roles != CursorPayload.RolesMost && roles != CursorPayload.RolesAll) throw new ArgumentException("roles");
-            int cycle = int.Parse(Console.ReadLine(), System.Globalization.CultureInfo.InvariantCulture);
-            if (cycle != 0 && (cycle < CursorPayload.MinCycle || cycle > CursorPayload.MaxCycle)) throw new ArgumentException("cycle");
+            int cycle = ReadTime(), spin = ReadTime();
 
             var pointers = new List<Pointer>();
-            string arrowAni = null, handAni = null;
+            Face arrowFace = null, handFace = null;
             try
             {
-                if (cycle != 0)
-                {
-                    arrowAni = AnimatedFile(arrowData, cycle);
-                    handAni = AnimatedFile(handData, cycle);
-                }
-                Pointer arrow = new Pointer(Arrow, arrowData, arrowAni, cycle);
-                pointers.Add(arrow);
-                pointers.Add(new Pointer(Hand, handData, handAni, cycle));
-                if (roles != CursorPayload.RolesTwo)
-                    foreach (int id in OtherRoles)
-                        if (roles == CursorPayload.RolesAll || id != IBeam) pointers.Add(new Pointer(id, arrowData, arrowAni, cycle));
+                int[] others = roles == CursorPayload.RolesTwo ? new int[0] :
+                    OtherRoles.Where(id => roles == CursorPayload.RolesAll || id != IBeam).ToArray();
+                arrowFace = new Face(arrowData, cycle, spin, 2 + others.Length);
+                handFace = arrowData.SequenceEqual(handData) ? arrowFace : new Face(handData, cycle, spin, 2 + others.Length);
+                pointers.Add(new Pointer(Arrow, arrowFace));
+                pointers.Add(new Pointer(Hand, handFace));
+                foreach (int id in others) pointers.Add(new Pointer(id, arrowFace));
                 // Save every original before changing any. The arrow and hand must exist; other roles may not.
                 for (int i = pointers.Count - 1; i >= 0; i--)
                 {
@@ -305,12 +307,10 @@ namespace WaveCursor
                 if (!check)
                     foreach (Pointer p in pointers) p.Apply();
                 // An animated cursor's files stay until the end: letting go of a button loads them again.
-                Run(check, owner, arrow.Size, texture, pointers);
+                Run(check, owner, BitConverter.ToInt32(arrowData, 8), texture, pointers, new[] { arrowFace, handFace }.Distinct().ToArray());
             }
             finally
             {
-                DeleteQuietly(arrowAni);
-                DeleteQuietly(handAni);
                 // Put every pointer back, even if one of them fails.
                 Exception failure = null;
                 bool replaced = pointers.Any(p => p.Applied);
@@ -320,8 +320,18 @@ namespace WaveCursor
                 }
                 // The saved copies are still images: reload the scheme so busy pointers move again.
                 if (replaced && ResetPointers()) failure = null;
+                if (arrowFace != null) arrowFace.Dispose();
+                if (handFace != null && handFace != arrowFace) handFace.Dispose();
                 if (failure != null) throw failure;
             }
+        }
+
+        /// <summary>Milliseconds for one loop of an animation, or 0 for none.</summary>
+        static int ReadTime()
+        {
+            int ms = int.Parse(Console.ReadLine(), System.Globalization.CultureInfo.InvariantCulture);
+            if (ms != 0 && (ms < CursorPayload.MinCycle || ms > CursorPayload.MaxCycle)) throw new ArgumentException("time");
+            return ms;
         }
 
         static void DeleteQuietly(string path)
@@ -329,7 +339,7 @@ namespace WaveCursor
             if (path != null) try { System.IO.File.Delete(path); } catch { }
         }
 
-        static void Run(bool check, uint owner, int size, byte[] texture, List<Pointer> pointers)
+        static void Run(bool check, uint owner, int size, byte[] texture, List<Pointer> pointers, Face[] faces)
         {
             Stopwatch clock = Stopwatch.StartNew();
             // The live shared handles of the pointers this session replaced; the trail shows only over these.
@@ -342,7 +352,8 @@ namespace WaveCursor
                 if (check)
                 {
                     trail.Verify();
-                    foreach (Pointer p in pointers) p.PrepareShrunk(TrailTune.MinShrink);
+                    foreach (Face f in faces)
+                        if (!f.Verify(TrailTune.MinShrink) || !f.Verify(TrailTune.MaxGrow)) throw new InvalidOperationException();
                 }
                 Console.WriteLine("trial");
                 Thread reader = new Thread(ReadCommands);
@@ -376,15 +387,15 @@ namespace WaveCursor
                     else trail.Suspend();
                     if (!check && tuned.Shrink != TrailTune.ShrinkOff)
                     {
-                        interval = Math.Min(interval, Shrink(pointers, ours, tuned, buttons.Down, (long)began) ? 8 : 16);
+                        interval = Math.Min(interval, Press(pointers, ours, tuned, buttons.Down, (long)began) ? 8 : 16);
                     }
-                    else ReleaseAll(pointers, ours);
+                    else ReleaseAll(pointers, ours, began);
                     double wait = double.IsPositiveInfinity(interval) ? interval :
                         FrameTimer.Next(ref due, began, clock.Elapsed.TotalMilliseconds, interval);
                     if (!check) wait = Math.Min(wait, Math.Max(0, nextCheck - clock.Elapsed.TotalMilliseconds));
                     timer.Wait(Math.Min(wait, remaining));
                 }
-                ReleaseAll(pointers, ours);
+                ReleaseAll(pointers, ours, clock.Elapsed.TotalMilliseconds);
             }
         }
 
@@ -400,7 +411,7 @@ namespace WaveCursor
                 if (!pointers[i].Replaced) continue;
                 if (!counted && !limit.Allow(now)) return false; // a whole scheme replaced at once counts as one
                 counted = true;
-                pointers[i].PutBack();
+                pointers[i].PutBack(now);
                 ours[i] = pointers[i].Shared;
             }
             return true;
@@ -422,11 +433,12 @@ namespace WaveCursor
         struct CursorInfo { public int size, flags; public IntPtr cursor; public System.Drawing.Point position; }
         [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
 
-        // How far into the shrink the pointer is (0 full size, 1 shrunk), and when that was worked out.
+        static int onScreen = -1; // which of our pointers was, the last time Press looked
+        // How far into the press the pointer is (0 full size, 1 pressed), and when that was worked out.
         static double pressing;
         static long pressedAt;
-        /// <summary>How long the pointer takes to shrink, and to grow back (ms).</summary>
-        public const int ShrinkTime = 100;
+        /// <summary>How long the pointer takes to reach its pressed size, and to come back (ms).</summary>
+        public const int PressTime = 100;
 
         /// <summary>Ease in and out (cubic), the same curve as the page's cubic-bezier(.65,0,.35,1).</summary>
         internal static double EaseInOut(double t)
@@ -435,35 +447,40 @@ namespace WaveCursor
         }
 
         /// <summary>
-        /// While a button is held, the pointer on screen (if it is one of ours) shrinks around its click point over
-        /// ShrinkTime ms, eased in and out; letting go grows it back the same way. A pointer that changes during the
+        /// While a button is held, the pointer on screen (if it is one of ours) shrinks or grows around its click point over
+        /// PressTime ms, eased in and out; letting go brings it back the same way. A pointer that changes during the
         /// press (arrow to link) follows along, and every one is back to full size once the press has run out.
         /// True while it is still moving.
         /// </summary>
-        static bool Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, bool down, long now)
+        static bool Press(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, bool down, long now)
         {
-            double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / (double)ShrinkTime;
+            double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / (double)PressTime;
             pressedAt = now;
             pressing = Math.Max(0, Math.Min(1, pressing + (down ? dt : -dt)));
-            int step = (int)Math.Floor(EaseInOut(pressing) * Pointer.Steps + 0.5);
+            int step = (int)Math.Floor(EaseInOut(pressing) * Face.Steps + 0.5);
             var info = new CursorInfo { size = Marshal.SizeOf(typeof(CursorInfo)) };
             int visible = GetCursorInfo(ref info) && info.flags == 1 ? Array.IndexOf(ours, info.cursor) : -1;
+            if (visible != onScreen)
+            {
+                onScreen = visible;
+                if (visible >= 0) pointers[visible].CameOnScreen(now);
+            }
             for (int i = 0; i < pointers.Count; i++)
             {
-                // Only the pointer on screen starts shrinking; one already shrunk keeps following the press.
+                // Only the pointer on screen starts to change; one that already has keeps following the press.
                 if (pointers[i].Step == 0 && (i != visible || !down)) continue;
-                if (pointers[i].ShowStep(tuned.Shrink, step)) ours[i] = pointers[i].Shared; // in case Windows hands out a new shared handle
+                if (pointers[i].ShowStep(tuned.Shrink, step, now)) ours[i] = pointers[i].Shared; // in case Windows hands out a new shared handle
             }
             return down ? pressing < 1 : pressing > 0;
         }
 
-        static void ReleaseAll(List<Pointer> pointers, IntPtr[] ours)
+        static void ReleaseAll(List<Pointer> pointers, IntPtr[] ours, double now)
         {
             pressing = 0;
             for (int i = 0; i < pointers.Count; i++)
                 if (pointers[i].Step != 0)
                 {
-                    pointers[i].ShowStep(0, 0);
+                    pointers[i].ShowStep(0, 0, now);
                     ours[i] = pointers[i].Shared;
                 }
         }

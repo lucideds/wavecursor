@@ -22,6 +22,8 @@ namespace WaveCursor
         public string Name;
         public SkinPart Base, Middle, Trail;
         public bool Centered;
+        /// <summary>CursorRotate and CursorExpand. Like osu!, a skin that doesn't say has both; a single image has neither.</summary>
+        public bool Rotate, Expand;
     }
 
     internal sealed class SkinEntry
@@ -42,8 +44,11 @@ namespace WaveCursor
         static readonly Regex Whitelist = new Regex(
             @"^(?:[^/]+/)?(?:cursor(?:trail|middle)?(?:@2x)?\.png|skin\.ini)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        static readonly Regex Corner = new Regex(
-            @"^\s*CursorCentre\s*:\s*0\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        static Regex Off(string key)
+        {
+            return new Regex(@"^\s*" + key + @"\s*:\s*0\b", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        }
+        static readonly Regex Corner = Off("CursorCentre"), Still = Off("CursorRotate"), Fixed = Off("CursorExpand");
         static readonly Regex CursorName = new Regex(@"^cursor(?:@2x)?\.png$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         // ---------------------------------------------------------------- discovery
@@ -188,13 +193,16 @@ namespace WaveCursor
             if (baseImage == null) throw new InvalidDataException("cursor");
             byte[] ini = null;
             try { ini = read("skin.ini", MaxIni); } catch { }
+            string options = ini == null ? "" : Encoding.UTF8.GetString(ini);
             return new SkinData
             {
                 Name = name,
                 Base = baseImage,
                 Middle = part("cursormiddle"),
                 Trail = part("cursortrail"),
-                Centered = !Corner.IsMatch(ini == null ? "" : Encoding.UTF8.GetString(ini)),
+                Centered = !Corner.IsMatch(options),
+                Rotate = !Still.IsMatch(options),
+                Expand = !Fixed.IsMatch(options),
             };
         }
 

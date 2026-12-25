@@ -59,8 +59,14 @@ namespace WaveCursor
         /// <summary>Shrink the pointer to <see cref="ShrinkSize"/> % while a button is held. Live, like the trail.</summary>
         [DataMember(Name = "shrink", Order = 31)] public bool Shrink;
         [DataMember(Name = "shrinkSize", Order = 32)] public int ShrinkSize = TrailTune.DefaultShrink;
+        /// <summary>Seconds for one turn around the click point (a skin's CursorRotate), or 0. Part of the look: it needs a trial.</summary>
+        [DataMember(Name = "spin", Order = 33)] public int Spin;
+        /// <summary>Grow to <see cref="GrowSize"/> % while a button is held (a skin's CursorExpand). <see cref="Shrink"/> wins if both are set.</summary>
+        [DataMember(Name = "grow", Order = 34)] public bool Grow;
+        [DataMember(Name = "growSize", Order = 35)] public int GrowSize = TrailTune.DefaultGrow;
 
-        public const int MinLevel = -100, MaxLevel = 100, MinOpacity = 30, MaxCycleSeconds = 20;
+        public const int MinLevel = -100, MaxLevel = 100, MinOpacity = 30, MaxCycleSeconds = 20, MaxSpinSeconds = 20;
+        public const int SkinSpin = 10; // seconds per turn in osu!
         public const int ColourMatch = 0, ColourCustom = 1, ColourRainbow = 2;
         public const int ClickMatchCursor = 0, ClickMatchTrail = 1, ClickCustom = 2, DefaultClickRgb = 0xFF80AB;
 
@@ -77,7 +83,7 @@ namespace WaveCursor
             TrailLength = CursorTrail.DefaultLife; TrailWidth = CursorTrail.DefaultWidth; // missing in older files
             Opacity = 100; TrailOpacity = 100; TrailFade = 2; ClickRgb = DefaultClickRgb;
             ClickSize = TrailTune.DefaultClickSize; ClickLength = TrailTune.DefaultClickLength;
-            ClickOpacity = TrailTune.DefaultClickOpacity; ShrinkSize = TrailTune.DefaultShrink;
+            ClickOpacity = TrailTune.DefaultClickOpacity; ShrinkSize = TrailTune.DefaultShrink; GrowSize = TrailTune.DefaultGrow;
         }
 
         /// <summary>
@@ -101,7 +107,7 @@ namespace WaveCursor
             return other != null && Image == other.Image && Tail == other.Tail && Size == other.Size && X == other.X && Y == other.Y &&
                    AllPointers == other.AllPointers && KeepText == other.KeepText && Hue == other.Hue &&
                    Saturation == other.Saturation && Brightness == other.Brightness && Opacity == other.Opacity &&
-                   Edge == other.Edge && Mirror == other.Mirror && Cycle == other.Cycle;
+                   Edge == other.Edge && Mirror == other.Mirror && Cycle == other.Cycle && Spin == other.Spin;
         }
 
         /// <summary>Everything that changes live, without a trial.</summary>
@@ -112,7 +118,7 @@ namespace WaveCursor
                    TrailColour == other.TrailColour && TrailHue == other.TrailHue && Click == other.Click &&
                    ClickColour == other.ClickColour && ClickRgb == other.ClickRgb && ClickSize == other.ClickSize &&
                    ClickLength == other.ClickLength && ClickOpacity == other.ClickOpacity && Buttons == other.Buttons &&
-                   Shrink == other.Shrink && ShrinkSize == other.ShrinkSize;
+                   Shrink == other.Shrink && ShrinkSize == other.ShrinkSize && Grow == other.Grow && GrowSize == other.GrowSize;
         }
 
         public void CopyTrailFrom(CursorShape other)
@@ -122,7 +128,7 @@ namespace WaveCursor
             TrailColour = other.TrailColour; TrailHue = other.TrailHue; Click = other.Click;
             ClickColour = other.ClickColour; ClickRgb = other.ClickRgb; ClickSize = other.ClickSize;
             ClickLength = other.ClickLength; ClickOpacity = other.ClickOpacity; Buttons = other.Buttons;
-            Shrink = other.Shrink; ShrinkSize = other.ShrinkSize;
+            Shrink = other.Shrink; ShrinkSize = other.ShrinkSize; Grow = other.Grow; GrowSize = other.GrowSize;
         }
 
         public Look Look()
@@ -142,7 +148,7 @@ namespace WaveCursor
                 Hue = TrailColour == ColourCustom ? TrailHue : Hue, Rainbow = TrailColour == ColourRainbow, Click = Click,
                 ClickRgb = ClickColour == ClickCustom ? ClickRgb : ClickColour == ClickMatchTrail || !sample ? -1 : CursorColour(),
                 ClickSize = ClickSize, ClickLength = ClickLength, ClickOpacity = ClickOpacity, Buttons = Buttons,
-                Shrink = Shrink ? ShrinkSize : TrailTune.ShrinkOff,
+                Shrink = Shrink ? ShrinkSize : Grow ? GrowSize : TrailTune.ShrinkOff,
                 TrailRgb = TrailColour == ColourMatch && sample ? CursorColour() : -1,
             };
         }
@@ -181,10 +187,11 @@ namespace WaveCursor
                    TrailColour >= ColourMatch && TrailColour <= ColourRainbow &&
                    ClickColour >= ClickMatchCursor && ClickColour <= ClickCustom && ClickRgb >= 0 && ClickRgb <= 0xFFFFFF &&
                    ShrinkSize >= TrailTune.MinShrink && ShrinkSize <= TrailTune.MaxShrink &&
+                   GrowSize >= TrailTune.MinGrow && GrowSize <= TrailTune.MaxGrow &&
                    Hue >= CursorRenderer.MinHue && Hue <= CursorRenderer.MaxHue &&
                    Saturation >= MinLevel && Saturation <= MaxLevel && Brightness >= MinLevel && Brightness <= MaxLevel &&
                    Opacity >= MinOpacity && Opacity <= 100 && Edge >= WaveCursor.Look.EdgeNone && Edge <= WaveCursor.Look.EdgeShadow &&
-                   Cycle >= 0 && Cycle <= MaxCycleSeconds &&
+                   Cycle >= 0 && Cycle <= MaxCycleSeconds && Spin >= 0 && Spin <= MaxSpinSeconds &&
                    (Image == null || PngSize(Image) == 128) && (Tail == null || PngSize(Tail) == 64);
         }
 
@@ -210,7 +217,7 @@ namespace WaveCursor
         {
             var payload = new CursorPayload
             {
-                Trail = Trail, Tune = Tune(), Cycle = Cycle * 1000,
+                Trail = Trail, Tune = Tune(), Cycle = Cycle * 1000, Spin = Spin * 1000,
                 Roles = !AllPointers ? CursorPayload.RolesTwo : KeepText ? CursorPayload.RolesMost : CursorPayload.RolesAll,
             };
             Look look = Look();
@@ -296,6 +303,8 @@ namespace WaveCursor
             shape.Corner = !skin.Centered;
             shape.X = shape.Y = 0;
             if (skin.Centered) shape.Centre();
+            shape.Spin = skin.Rotate ? SkinSpin : 0;
+            shape.Grow = skin.Expand && !shape.Shrink; // someone who chose to shrink keeps that for every skin
             shape.Tail = null;
             if (skin.Trail != null)
             {

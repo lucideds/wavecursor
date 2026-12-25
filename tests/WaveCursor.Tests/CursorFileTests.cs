@@ -23,7 +23,7 @@ namespace WaveCursor.Tests
                     Hue = -90, Saturation = 20, Brightness = 10, Opacity = 80, Edge = 1, Mirror = true, Cycle = 5,
                     Trail = true, TrailLength = 400, TrailWidth = 200, TrailOpacity = 50, TrailFade = 1, TrailStyle = 2, TrailColour = 1, TrailHue = 30,
                     Click = 1, ClickColour = 2, ClickRgb = 0x123456, ClickSize = 150, ClickLength = 500, ClickOpacity = 50, Buttons = 1,
-                    Shrink = true, ShrinkSize = 60,
+                    Shrink = true, ShrinkSize = 60, Spin = 7, Grow = true, GrowSize = 110,
                 },
             };
         }
