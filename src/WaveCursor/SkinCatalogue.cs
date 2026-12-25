@@ -220,7 +220,7 @@ namespace WaveCursor
                 info.Length > max) throw new InvalidDataException("size");
         }
 
-        static byte[] ReadLocal(string file, int max)
+        internal static byte[] ReadLocal(string file, int max)
         {
             RequireRegularFile(file, max);
             using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))

@@ -148,7 +148,11 @@
         <input type="text" id="cursorSaveName" maxlength="60" placeholder="Name this cursor" aria-label="Name for the saved cursor" spellcheck="false">
         <button class="pink" id="cursorSave">Save</button>
       </div>
-      <p id="cursorSavedHint">Saved cursors are also in the tray menu.</p>
+      <div class="cursorRow cursorFiles">
+        <button id="cursorImportFile" title="Add a cursor from a .wavecursor file and try it">Import…</button>
+        <button id="cursorExportFile" title="Save the selected cursor as a file to share">Export…</button>
+      </div>
+      <p id="cursorSavedHint" role="status">Saved cursors are also in the tray menu.</p>
   </div>
 
   <!-- App settings: how wave cursor itself runs, not how the cursor looks. -->

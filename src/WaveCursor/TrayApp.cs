@@ -20,7 +20,8 @@ namespace WaveCursor
         bool balloonIsUpdate; // the last balloon offered an update, so clicking it installs
         readonly HotkeyWindow hotkey;
         CursorShape tested; // what the running trial was started from, before power saver changed it
-        CursorShape pendingSaved; // a saved cursor picked from the tray while another was on
+        CursorShape pendingSaved; // a saved cursor to try once the one that is on has been put back
+        bool pendingFromTray;
         readonly InstanceWindow instance;
         readonly PowerSaver power;
         Form form; // a WebSettingsForm, or ClassicSettingsForm without the WebView2 runtime
@@ -210,7 +211,7 @@ namespace WaveCursor
             {
                 CursorShape next = pendingSaved;
                 pendingSaved = null;
-                if (state == SessionState.Off) Test(next, fromTray: true);
+                if (state == SessionState.Off) Test(next, fromTray: pendingFromTray);
             }
             if (form is ICursorEditor editor && !form.IsDisposed) editor.OnSessionState();
         }
@@ -227,7 +228,7 @@ namespace WaveCursor
             foreach (SavedCursor item in Settings.Saved)
             {
                 SavedCursor chosen = item;
-                saved.DropDownItems.Add(new ToolStripMenuItem(item.Name.Replace("&", "&&"), null, (s, e) => UseSaved(chosen)));
+                saved.DropDownItems.Add(new ToolStripMenuItem(item.Name.Replace("&", "&&"), null, (s, e) => UseSaved(chosen, fromTray: true)));
             }
             saved.Visible = Settings.Saved.Count > 0;
             startup.Checked = LaunchAtStartup;
@@ -237,37 +238,57 @@ namespace WaveCursor
                                  !LaunchAtStartup ? "Turn on Launch at startup first." : null;
         }
 
-        /// <summary>Tries a saved cursor from the tray. Keeping it makes it the applied cursor.</summary>
-        void UseSaved(SavedCursor item)
+        /// <summary>Starts a trial of a saved cursor. Keeping it makes it the applied cursor.</summary>
+        void UseSaved(SavedCursor item, bool fromTray)
         {
             if (Editor is WebSettingsForm web) web.LoadDraft(item.Cursor.Clone());
             if (Session.Running)
             {
                 // The running helper has to put the pointers back first; OnState starts this one when it has.
                 pendingSaved = item.Cursor.Clone();
+                pendingFromTray = fromTray;
                 Session.Restore();
             }
-            else Test(item.Cursor, fromTray: true);
+            else Test(item.Cursor, fromTray);
         }
 
         // ------------------------------------------------------------ saved cursors and shortcut (settings window)
 
         public event EventHandler SavedChanged;
 
+        static readonly string TooManySaved = "You can save up to " + AppSettings.MaxSaved + " cursors. Delete one first.";
+
         /// <summary>Saves <paramref name="shape"/> under <paramref name="name"/>, replacing one with the same name. Returns an error or null.</summary>
         public string Save(string name, CursorShape shape)
         {
             name = (name ?? "").Trim();
             if (name.Length == 0) return "Type a name first.";
-            if (name.Length > 60) name = name.Substring(0, 60);
+            if (name.Length > SavedCursor.MaxName) name = name.Substring(0, SavedCursor.MaxName);
             if (!shape.IsValid()) return "This cursor can't be saved.";
             int at = Settings.Saved.FindIndex(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
             var item = new SavedCursor { Name = name, Cursor = shape.Clone() };
             if (at >= 0) Settings.Saved[at] = item;
-            else if (Settings.Saved.Count >= AppSettings.MaxSaved) return "You can save up to " + AppSettings.MaxSaved + " cursors. Delete one first.";
+            else if (Settings.Saved.Count >= AppSettings.MaxSaved) return TooManySaved;
             else Settings.Saved.Add(item);
             SaveSettings();
             if (SavedChanged != null) SavedChanged(this, EventArgs.Empty);
+            return null;
+        }
+
+        /// <summary>
+        /// Adds a cursor from a file to the saved ones, never replacing one, and starts its trial. Returns an error or null.
+        /// </summary>
+        public string Import(string file)
+        {
+            if (Settings.Saved.Count >= AppSettings.MaxSaved) return TooManySaved;
+            SavedCursor item;
+            try { item = CursorFile.Read(file); }
+            catch (CursorFileException e) { return e.Message; }
+            item.Name = Settings.FreeName(item.Name);
+            Settings.Saved.Add(item);
+            SaveSettings();
+            if (SavedChanged != null) SavedChanged(this, EventArgs.Empty);
+            UseSaved(item, fromTray: false);
             return null;
         }
 

@@ -134,6 +134,8 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorHotkey{cursor:var(--aim);font-variant-numeric:tabular-nums}
 #cursorSaved{flex:1;min-width:0;text-overflow:ellipsis}
 .cursorPanel .cursorRow > button:not(.pink){flex:none;padding:0 10px}
+#cursorEditor .cursorPanel .cursorFiles > button{flex:1}
+#cursorEditor #cursorSavedHint{overflow-wrap:anywhere}
 #cursorEditor #cursorSavedHint.error,#cursorEditor #cursorHotkeyHint.error{color:var(--pink)}
 /* Click effect preview: a canvas drawn like the helper's (ripple() in editor.js). */
 .waveRipple{position:fixed;inset:0 auto auto 0;z-index:202;pointer-events:none;width:0;height:0}

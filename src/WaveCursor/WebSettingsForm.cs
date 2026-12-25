@@ -232,13 +232,15 @@ namespace WaveCursor
                 case "save":
                     object name;
                     string saveError = app.Save(m.TryGetValue("name", out name) ? name as string : null, Draft);
-                    if (saveError != null) Post("savedError", new Dictionary<string, object> { { "text", saveError } });
+                    if (saveError != null) SavedError(saveError);
                     break;
                 case "load":
                     int load = Number(m, "index", -1);
                     if (load >= 0 && load < app.Settings.Saved.Count) SetDraft(app.Settings.Saved[load].Cursor.Clone());
                     break;
                 case "delete": app.DeleteSaved(Number(m, "index", -1)); break;
+                case "export": Export(Number(m, "index", -1)); break;
+                case "import": Import(); break;
                 case "hotkey":
                     SendHotkey(app.SetHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
                     break;
@@ -379,6 +381,45 @@ namespace WaveCursor
         void SendSaved()
         {
             Post("saved", new Dictionary<string, object> { { "names", app.Settings.Saved.Select(c => c.Name).ToArray() } });
+        }
+
+        void SavedError(string text) { Post("savedError", new Dictionary<string, object> { { "text", text } }); }
+
+        /// <summary>What an export or import did, and the saved cursor it was about.</summary>
+        void SavedNote(string text, SavedCursor item)
+        {
+            Post("savedNote", new Dictionary<string, object> { { "text", text }, { "index", app.Settings.Saved.IndexOf(item) } });
+        }
+
+        const string CursorFilter = "wave cursor files (*" + CursorFile.Extension + ")|*" + CursorFile.Extension;
+
+        void Export(int index)
+        {
+            if (index < 0 || index >= app.Settings.Saved.Count) return;
+            SavedCursor item = app.Settings.Saved[index];
+            using (var dialog = new SaveFileDialog { Filter = CursorFilter, Title = "Export cursor", FileName = CursorFile.FileName(item.Name) })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    CursorFile.Write(dialog.FileName, item);
+                    SavedNote("Exported to " + Path.GetFileName(dialog.FileName) + ".", item);
+                }
+                catch (CursorFileException e) { SavedError(e.Message); }
+                catch (Exception e) { SavedError("Couldn't export the cursor: " + e.Message); }
+            }
+        }
+
+        void Import()
+        {
+            using (var dialog = new OpenFileDialog { Filter = CursorFilter, Title = "Import cursor" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string error = app.Import(dialog.FileName);
+                if (error != null) { SavedError(error); return; }
+                SavedCursor item = app.Settings.Saved[app.Settings.Saved.Count - 1];
+                SavedNote("Imported as " + item.Name + ". Click Keep to use it.", item);
+            }
         }
 
         void SendHotkey(string error)

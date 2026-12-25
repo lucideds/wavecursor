@@ -707,7 +707,7 @@
     if(!names.length)saved.add(new Option('No saved cursors yet',''))
     names.forEach((name,index)=>saved.add(new Option(name,String(index))))
     if(keepValue&&Number(keepValue)<names.length)saved.value=keepValue
-    saved.disabled=byId('cursorLoad').disabled=byId('cursorDelete').disabled=!names.length
+    saved.disabled=byId('cursorLoad').disabled=byId('cursorDelete').disabled=byId('cursorExportFile').disabled=!names.length
     armDelete(false)
     const hint=byId('cursorSavedHint')
     hint.textContent='Saved cursors are also in the tray menu.'
@@ -717,6 +717,12 @@
     const hint=byId('cursorSavedHint')
     hint.textContent=text
     hint.classList.add('error')
+  }
+  function savedNote(m){
+    const saved=byId('cursorSaved'),hint=byId('cursorSavedHint')
+    if(m.index>=0&&m.index<saved.length){saved.value=String(m.index);armDelete(false)}
+    hint.textContent=m.text
+    hint.classList.remove('error')
   }
   function showHotkey(m){
     const field=byId('cursorHotkey'),hint=byId('cursorHotkeyHint')
@@ -736,6 +742,7 @@
     else if(m.type==='startup')showStartup(m)
     else if(m.type==='saved')listSaved(m.names)
     else if(m.type==='savedError')savedError(m.text)
+    else if(m.type==='savedNote')savedNote(m)
     else if(m.type==='hotkey')showHotkey(m)
     else if(m.type==='update')showUpdate(m)
     else if(m.type==='about')byId('cursorAbout').textContent='wave cursor '+m.version
@@ -960,6 +967,8 @@
     send('delete',{index:Number(savedSelect.value)})
   }
   savedSelect.onchange=()=>armDelete(false)
+  byId('cursorExportFile').onclick=()=>{if(savedSelect.value!=='')send('export',{index:Number(savedSelect.value)})}
+  byId('cursorImportFile').onclick=()=>send('import')
   const saveName=byId('cursorSaveName')
   function save(){
     send('save',{name:saveName.value})

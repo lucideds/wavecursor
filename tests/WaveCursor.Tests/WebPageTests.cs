@@ -33,6 +33,15 @@ namespace WaveCursor.Tests
             foreach (string r in refs) Assert.Contains(r, names);
         }
 
+        /// <summary>With two, the script finds only the first, so one button gets the other's action.</summary>
+        [Fact]
+        public void IdsAreUnique()
+        {
+            string[] ids = Regex.Matches(Read("web/editor.html"), @"\sid=""([^""]+)""").Cast<Match>().Select(m => m.Groups[1].Value).ToArray();
+            Assert.NotEmpty(ids);
+            Assert.Empty(ids.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key));
+        }
+
         [Fact]
         public void PageKeepsTheStrictContentSecurityPolicy()
         {

@@ -306,6 +306,18 @@ namespace WaveCursor
         /// </summary>
         internal bool Incomplete { get; private set; }
 
+        /// <summary><paramref name="name"/>, or "name (2)" and so on when a saved cursor already has it.</summary>
+        internal string FreeName(string name)
+        {
+            string free = name;
+            for (int n = 2; Saved.Any(c => string.Equals(c.Name, free, StringComparison.OrdinalIgnoreCase)); n++)
+            {
+                string suffix = " (" + n + ")";
+                free = name.Substring(0, Math.Min(name.Length, SavedCursor.MaxName - suffix.Length)).TrimEnd() + suffix;
+            }
+            return free;
+        }
+
         static AppSettings Unreadable() { return new AppSettings { Incomplete = true }; }
 
         /// <summary>Puts defaults in place of invalid values and drops invalid saved cursors, keeping everything else.</summary>
@@ -413,6 +425,8 @@ namespace WaveCursor
         [DataMember(Name = "name", Order = 0)] public string Name;
         [DataMember(Name = "cursor", Order = 1)] public CursorShape Cursor;
 
-        public bool IsValid() { return !string.IsNullOrWhiteSpace(Name) && Name.Length <= 60 && Cursor != null && Cursor.IsValid(); }
+        public const int MaxName = 60;
+
+        public bool IsValid() { return !string.IsNullOrWhiteSpace(Name) && Name.Length <= MaxName && Cursor != null && Cursor.IsValid(); }
     }
 }
