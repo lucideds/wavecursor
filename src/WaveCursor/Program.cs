@@ -42,7 +42,7 @@ namespace WaveCursor
             {
                 case "--session": return CursorSession.Start(false);
                 case "--check": return CursorSession.Start(true);
-                case "--restore": return CursorSession.ResetPointers() ? 0 : 6;
+                case "--restore": return CursorSession.RestoreFromOutside() ? 0 : 6;
                 case "":
                 case "--signin": return RunUi(mode == "--signin");
                 default: return 1;

@@ -43,6 +43,7 @@ namespace WaveCursor
             readonly string animated;
             IntPtr replacement, saved;
             bool applied;
+            ulong? print; // what the full-size pointer looks like once Windows has it
             // While a button is held the pointer steps through shrunk copies (Steps of them, the last at the
             // chosen size), then back. Each step is built once per size and kept until the size changes.
             public const int Steps = 8;
@@ -151,6 +152,25 @@ namespace WaveCursor
                 applied = SetSystemCursor(replacement, id);
                 replacement = IntPtr.Zero; // Windows consumes the handle.
                 if (!applied) throw new InvalidOperationException();
+                print = PointerPrint.Of(Shared);
+            }
+            /// <summary>
+            /// Something else set this pointer since. Always false while it is shrunk (the press ends by loading the
+            /// full-size pointer again anyway) and when either look can't be read.
+            /// </summary>
+            public bool Replaced
+            {
+                get
+                {
+                    if (!applied || Step != 0 || print == null) return false;
+                    ulong? now = PointerPrint.Of(Shared);
+                    return now != null && now != print;
+                }
+            }
+            /// <summary>Sets the full-size pointer again after something else replaced it.</summary>
+            public void PutBack()
+            {
+                if (Swap(Load(data, animated))) print = PointerPrint.Of(Shared);
             }
             public bool Applied { get { return applied; } }
             /// <summary>
@@ -171,6 +191,10 @@ namespace WaveCursor
 
         static readonly AutoResetEvent changed = new AutoResetEvent(false);
         static volatile bool keep, stop, enabled;
+        /// <summary>How often to check that the pointers are still ours (ms).</summary>
+        const double CheckEvery = 1000;
+        static bool contested; // another app kept replacing the pointers, so this session gave up
+        static EventWaitHandle restoreAsked; // set by --restore
         // Trail, click-effect and press options, changed live by "tune <line>" (see TrailTune).
         static volatile TrailTune tune = new TrailTune();
         static void ReadCommands()
@@ -325,7 +349,8 @@ namespace WaveCursor
                 reader.IsBackground = true;
                 reader.Start();
                 ButtonWatch buttons = new ButtonWatch();
-                double due = 0;
+                double due = 0, nextCheck = CheckEvery;
+                var limit = new RepairLimit();
                 while (!stop)
                 {
                     bool confirmed = keep;
@@ -336,6 +361,12 @@ namespace WaveCursor
                     {
                         tuned = tune;
                         trail.Tune(tuned);
+                    }
+                    if (!check && began >= nextCheck)
+                    {
+                        if (restoreAsked.WaitOne(0)) break;
+                        if (!PutBackReplaced(pointers, ours, limit, began)) { contested = true; break; }
+                        nextCheck = began + CheckEvery;
                     }
                     double interval = double.PositiveInfinity;
                     if (!check && (tuned.Click != TrailTune.ClickOff || tuned.Shrink != TrailTune.ShrinkOff)) buttons.Poll(tuned.Buttons);
@@ -350,10 +381,41 @@ namespace WaveCursor
                     else ReleaseAll(pointers, ours);
                     double wait = double.IsPositiveInfinity(interval) ? interval :
                         FrameTimer.Next(ref due, began, clock.Elapsed.TotalMilliseconds, interval);
+                    if (!check) wait = Math.Min(wait, Math.Max(0, nextCheck - clock.Elapsed.TotalMilliseconds));
                     timer.Wait(Math.Min(wait, remaining));
                 }
                 ReleaseAll(pointers, ours);
             }
+        }
+
+        /// <summary>
+        /// Sets our pointers again where Windows (a reloaded scheme) or another app replaced them.
+        /// False when that has happened too often to be worth fighting.
+        /// </summary>
+        static bool PutBackReplaced(List<Pointer> pointers, IntPtr[] ours, RepairLimit limit, double now)
+        {
+            bool counted = false;
+            for (int i = 0; i < pointers.Count; i++)
+            {
+                if (!pointers[i].Replaced) continue;
+                if (!counted && !limit.Allow(now)) return false; // a whole scheme replaced at once counts as one
+                counted = true;
+                pointers[i].PutBack();
+                ours[i] = pointers[i].Shared;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The emergency reset (--restore). A helper that is still running is told to stop, or it would put its own
+        /// pointers back.
+        /// </summary>
+        public static bool RestoreFromOutside()
+        {
+            EventWaitHandle running;
+            try { if (EventWaitHandle.TryOpenExisting(AppInfo.RestoreEvent, out running)) using (running) running.Set(); }
+            catch (UnauthorizedAccessException) { }
+            return ResetPointers();
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -406,7 +468,7 @@ namespace WaveCursor
                 }
         }
 
-        /// <summary>Exit codes: 0 clean, 2 another session owns the pointers, 6 any failure.</summary>
+        /// <summary>Exit codes: 0 clean, 2 another session owns the pointers, 3 another app kept replacing them, 6 any failure.</summary>
         public static int Start(bool check)
         {
             try
@@ -417,9 +479,10 @@ namespace WaveCursor
                 using (Mutex session = new Mutex(false, check ? null : AppInfo.SessionMutex, out first))
                 {
                     if (!check && !first) return 2;
-                    Run(check);
+                    using (restoreAsked = new EventWaitHandle(false, EventResetMode.ManualReset, check ? null : AppInfo.RestoreEvent))
+                        Run(check);
                 }
-                return 0;
+                return contested ? 3 : 0;
             }
             catch { return 6; }
         }

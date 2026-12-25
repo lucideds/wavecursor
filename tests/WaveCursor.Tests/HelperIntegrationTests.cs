@@ -315,6 +315,48 @@ namespace WaveCursor.Tests
             Assert.Equal(before, BusyFrames());
         }
 
+        /// <summary>Issue #1: Windows reloads the scheme (a theme or mouse setting) while a cursor is on.</summary>
+        [Fact]
+        public void ReplacedPointersComeBackUntilItIsAFight()
+        {
+            if (!Enabled) return;
+            ulong? original = PointerPrint.Of(CursorSession.CurrentArrow());
+            using (Process p = Session())
+            {
+                Assert.Equal("trial", p.StandardOutput.ReadLine());
+                p.StandardInput.Write("keep\n");
+                p.StandardInput.Flush();
+                Assert.Equal("active", p.StandardOutput.ReadLine());
+                ulong? ours = PointerPrint.Of(CursorSession.CurrentArrow());
+                Assert.NotEqual(original, ours);
+                CursorSession.ResetPointers();
+                Assert.Equal(original, PointerPrint.Of(CursorSession.CurrentArrow()));
+                Thread.Sleep(2500);
+                Assert.Equal(ours, PointerPrint.Of(CursorSession.CurrentArrow()));
+                var clock = Stopwatch.StartNew();
+                while (!p.WaitForExit(200) && clock.ElapsedMilliseconds < 15000) CursorSession.ResetPointers();
+                Assert.True(p.HasExited);
+                Assert.Equal(3, p.ExitCode);
+            }
+            Assert.Equal(original, PointerPrint.Of(CursorSession.CurrentArrow()));
+        }
+
+        [Fact]
+        public void RestoreStopsARunningHelper()
+        {
+            if (!Enabled) return;
+            ulong? original = PointerPrint.Of(CursorSession.CurrentArrow());
+            using (Process p = Session())
+            {
+                Assert.Equal("trial", p.StandardOutput.ReadLine());
+                using (Process restore = Process.Start(new ProcessStartInfo(Exe, "--restore") { UseShellExecute = false }))
+                    Assert.True(restore.WaitForExit(5000));
+                Assert.True(p.WaitForExit(3000));
+                Assert.Equal(0, p.ExitCode);
+            }
+            Assert.Equal(original, PointerPrint.Of(CursorSession.CurrentArrow()));
+        }
+
         [Fact]
         public void TrialRevertsAfter15Seconds()
         {

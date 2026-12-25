@@ -61,6 +61,8 @@ That only happens if the background helper process (a second `wavecursor.exe`) i
 - **Settings → Bluetooth & devices → Mouse → Additional mouse settings → Pointers → Apply**.
 - Sign out and back in.
 
+If the helper is still running, `--restore` also tells it to stop.
+
 The app never changes your saved pointer scheme, so any of these restores it exactly.
 
 ## Limitations
@@ -73,7 +75,7 @@ The app never changes your saved pointer scheme, so any of these restores it exa
 
 ## How it works
 
-`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. It never writes the registry and never installs input hooks. With a click effect or shrinking on, it checks the mouse buttons (`GetAsyncKeyState`) at least 60 times a second, and Windows also reports a click that fell between two checks; nothing is recorded. Shrinking steps the pointer on screen down through smaller copies with `SetSystemCursor` over a tenth of a second while the button is held, and back up when you let go. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
+`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. Once a second it checks that its pointers are still in place and sets them again if Windows or another app replaced them; if that happens more than five times in a minute, it gives up, puts your pointers back and the app says so. It never writes the registry and never installs input hooks. With a click effect or shrinking on, it checks the mouse buttons (`GetAsyncKeyState`) at least 60 times a second, and Windows also reports a click that fell between two checks; nothing is recorded. Shrinking steps the pointer on screen down through smaller copies with `SetSystemCursor` over a tenth of a second while the button is held, and back up when you let go. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
 
 | Command | Does |
 |---|---|
@@ -81,7 +83,7 @@ The app never changes your saved pointer scheme, so any of these restores it exa
 | `wavecursor.exe --signin` | Started by Windows at sign-in |
 | `wavecursor.exe --session` | Helper: holds the pointers until its input closes |
 | `wavecursor.exe --check` | Helper dry run: checks a payload without touching the pointer |
-| `wavecursor.exe --restore` | Reloads your pointer scheme and exits |
+| `wavecursor.exe --restore` | Reloads your pointer scheme, stops a running helper and exits |
 | `wavecursor.exe --update <folder> <pid>` | Run by the updater from `%TEMP%`: waits for the app to quit, copies the new version into its folder, starts it |
 
 The settings window's page is built into the exe and served to WebView2 from there; it can't load anything else. WebView2 keeps its cache in `%LOCALAPPDATA%\wavecursor\WebView2`.

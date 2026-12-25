@@ -151,6 +151,7 @@ namespace WaveCursor
             proc.Dispose();
             if (code == 0) Set(SessionState.Off);
             else Fail(code == 2 ? "Another cursor session is already running (osu!wave?)" :
+                      code == 3 ? "Another app keeps changing the Windows pointers, so the cursor was turned off. Close that app, then apply again." :
                       "Cursor error. Check the pointer scheme in Windows Mouse settings.");
         }
 

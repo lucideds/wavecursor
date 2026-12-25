@@ -8,6 +8,8 @@ namespace WaveCursor
         public const string SettingsFolder = "wavecursor";
         public const string RunValueName = "wavecursor";
         public const string InstanceMutex = @"Local\wavecursor-ui";
+        /// <summary>Set by --restore: tells a running helper to stop instead of putting its pointers back.</summary>
+        public const string RestoreEvent = @"Local\wavecursor-restore";
         public const string InstanceWindowClass = "wavecursor-instance";
         /// <summary>Where updates come from: this project's GitHub releases.</summary>
         public const string UpdateRepo = "lucideds/wavecursor";
