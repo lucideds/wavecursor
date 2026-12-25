@@ -17,6 +17,13 @@
     <button id="cursorBack" data-icon="back" title="Back" hidden></button>
     <h2 id="cursorHeading">wave cursor</h2>
   </div>
+  <!-- First on every screen that has it, so it stays in one place. -->
+  <div class="cursorStage">
+    <button id="cursorPoint" title="Click the image to set the click point">
+      <img alt="" draggable="false"><i></i>
+    </button>
+    <div id="cursorTry">Move your mouse here</div>
+  </div>
   <div id="cursorTop">
     <div class="cursorRow">
       <b id="cursorName"></b>
@@ -29,13 +36,6 @@
     </div>
     <div class="gallery" id="cursorSkins" role="listbox" aria-label="Installed osu! skins"></div>
   </div>
-  <div class="cursorStage">
-    <button id="cursorPoint" title="Click the image to set the click point">
-      <img alt="" draggable="false"><i></i>
-    </button>
-    <div id="cursorTry">Move your mouse here</div>
-  </div>
-
   <div id="cursorMain">
     <label class="cursorRow">Click point
       <select id="cursorAnchor">

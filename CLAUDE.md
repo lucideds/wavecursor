@@ -48,7 +48,7 @@ dotnet test wavecursor.sln -c Release --no-build --filter "FullyQualifiedName~Up
 
 **Animations** (`enter`, `reveal`, `say` in editor.js): show and hide page elements with `reveal` and set changing texts with `say`; both animate only a real change. Only what appears is animated, with opacity and transform: what goes is hidden at once, so the height the window follows changes once and no logic waits for an animation. Only the tour and the drop hint, which take no space, also fade out. Times come from `--fast`/`--normal`/`--slow` in editor.css, which reduced motion shortens to 1 ms. The cursor preview keeps fixed times, so never use the variables there. To measure an element that may be moving, use `placeOf`, not `getBoundingClientRect`.
 
-**Page screens** (`show()` in editor.js): main and Customise (Look / Trail / Effects tabs), which the title-bar palette button toggles, plus Saved cursors and App settings, which open from their title-bar buttons over either and return to it.
+**Page screens** (`show()` in editor.js): main and Customise (Look / Trail / Effects tabs), which the title-bar palette button toggles, plus Saved cursors and App settings, which open from their title-bar buttons over either and return to it. The preview (`.cursorStage`) comes first on every screen but App settings, so it stays in one place and is never animated between them.
 
 **Updates** (`Updater.cs`, opt-in, off by default): stable reads `releases/latest`, nightly reads the `nightly` pre-release (version from its `wavecursor-x.y.z.N.zip` name). Downloads must come from this repo's release URLs and match the published `.sha256`. Nightly versions (1.2.0.N) sort between releases.
 

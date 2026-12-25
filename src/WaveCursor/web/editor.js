@@ -1080,13 +1080,10 @@
     byId('cursorCustom').hidden=view!=='custom'
     byId('cursorSavedView').hidden=view!=='saved'
     byId('cursorSettings').hidden=view!=='settings'
-    document.querySelector('.cursorStage').hidden=view==='settings'
+    reveal(document.querySelector('.cursorStage'),view!=='settings',0,0)  // it stays where it is between the others
     reveal(byId('cursorBack'),view!=='main',4,0)
     say(byId('cursorHeading'),{main:'wave cursor',custom:'Customise',saved:'Saved cursors',settings:'Settings'}[view],x,0)
-    if(x){
-      for(const part of {main:['cursorTop','cursorMain'],custom:['cursorCustom'],saved:['cursorSavedView'],settings:['cursorSettings']}[view])enter(byId(part),x)
-      enter(document.querySelector('.cursorStage'))  // it is at another height on each screen
-    }
+    if(x)for(const part of {main:['cursorTop','cursorMain'],custom:['cursorCustom'],saved:['cursorSavedView'],settings:['cursorSettings']}[view])enter(byId(part),x)
     byId('cursorGear').setAttribute('aria-pressed',view==='settings')
     byId('cursorSavedButton').setAttribute('aria-pressed',view==='saved')
     byId('cursorCustomise').setAttribute('aria-pressed',view==='custom')
@@ -1200,9 +1197,11 @@
   const steps=[
     {at:['#cursorTop'],use:true,title:'Pick a cursor',
       text:'Click one of your installed osu! skins, or use Choose cursor for an .osk or .png file. You can also drop a file on this window.'},
-    {at:['.cursorStage','#cursorMain'],use:true,title:'Make it fit',
-      text:'Set the size and the click point: the exact spot that clicks. Move your mouse over the box on the right to try the cursor.'},
-    {at:['.cursorActions'],title:'Apply, then Keep',
+    {at:['.cursorStage'],use:true,title:'Try it out',
+      text:'Move your mouse over the box on the right to try the cursor. The pink dot on the left is the click point, the exact spot that clicks: click the image to move it.'},
+    {at:['#cursorMain'],use:true,title:'Make it fit',
+      text:'Set the size, put the click point in the centre or the top left corner, and turn on a trail if you like.'},
+    {at:['.cursorActions .cursorRow'],title:'Apply, then Keep',
       text:'Apply puts the cursor on everywhere in Windows. Click Keep within 15 seconds, or your old pointer comes back by itself. Revert brings it back any time.'},
     {at:['#cursorCustomise','#cursorSavedButton','#cursorGear'],title:'More to explore',
       text:'The palette opens Customise, with colours, trails and click effects. The floppy disk opens Saved cursors. The gear opens App settings, with startup, shortcuts and updates.'},

@@ -22,7 +22,7 @@ The palette button opens three tabs. Double-click a slider to reset it.
 
 - Hue, saturation, brightness and opacity.
 - **Colour cycle:** an animated cursor that goes round the colour wheel every 1–20 seconds.
-- **Spin:** turns the cursor around its click point, once every 1–20 seconds. A skin starts with what its `skin.ini` says: `CursorRotate: 0` is off, and anything else, including no `CursorRotate` at all, is osu!'s 10 seconds. The skin's `cursormiddle.png` turns too, unlike in osu!. With a colour cycle as well, the faster of the two is adjusted to fit a whole number of times into the slower one.
+- **Spin:** turns the cursor around its click point, once every 1–20 seconds. A skin starts with what its `skin.ini` says: `CursorRotate: 0` is off, and anything else, including no `CursorRotate` at all, is osu!'s 10 seconds. The skin's `cursormiddle.png` turns too, unlike in osu!. With a colour cycle as well, the faster of the two is adjusted to fit a whole number of times into the slower one. The turn starts over when the pointer changes, such as over a link, because Windows restarts animated pointers then.
 - **Edge:** a dark outline, a light outline or a drop shadow.
 - **Mirror for left hand**.
 
