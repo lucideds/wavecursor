@@ -48,5 +48,14 @@ namespace WaveCursor.Tests
             Assert.Contains("default-src 'self'", Read("web/editor.html"));
             Assert.DoesNotContain("http://", Read("web/editor.js"));
         }
+
+        [Fact]
+        public void RainbowShowsMostOfTheWheelBeforeTheTrailFades()
+        {
+            Assert.Equal(0, CursorTrail.RainbowTurn(1));      // starts at the cursor's own colour
+            Assert.Equal(15, CursorTrail.RainbowTurn(31 / 32.0));
+            Assert.InRange(CursorTrail.RainbowTurn(.4), 280, 360);
+            Assert.Contains("Math.round((1-level/LEVELS)*480)", Read("web/editor.js")); // the preview turns the same way
+        }
     }
 }

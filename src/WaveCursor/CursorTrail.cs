@@ -91,6 +91,12 @@ sealed class CursorTrail : IDisposable {
         }
         return d;
     }
+    /// <summary>
+    /// How far round the wheel (degrees) a rainbow trail is at <paramref name="strength"/>. The faint end can't be
+    /// seen, so nearly all the colours have to pass while the trail is still strong: 288 degrees by strength .4.
+    /// The same as levelHue in editor.js.
+    /// </summary>
+    internal static int RainbowTurn(double strength) { return (int)Math.Floor((1-strength)*480+.5); }
     static Bitmap TextureBitmap(byte[] premultiplied) {
         var source = new Bitmap(64,64,PixelFormat.Format32bppPArgb);
         BitmapData bits = source.LockBits(new Rectangle(0,0,64,64),ImageLockMode.WriteOnly,source.PixelFormat);
@@ -110,7 +116,7 @@ sealed class CursorTrail : IDisposable {
         try {
             for (int i=0;i<stamps.Length;i++) {
                 double strength = (i+1.0)/stamps.Length;
-                int hue = tune.Hue + (tune.Rainbow ? (int)Math.Round((1-strength)*300) : 0);
+                int hue = tune.Hue + (tune.Rainbow ? RainbowTurn(strength) : 0);
                 colours[i] = CursorRenderer.ShiftHue(CursorRenderer.DotColor,hue);
                 if (Ribbon) continue;
                 int n = Math.Max(1,(int)Math.Round(width*(.32+.68*strength)));

@@ -276,7 +276,7 @@
     clearPress()
   }
   const trailHue=s=>s.trailColour===1?s.trailHue||0:s.hue||0
-  function levelHue(s,level){return trailHue(s)+(s.trailColour===2?Math.round((1-level/LEVELS)*300):0)}
+  function levelHue(s,level){return trailHue(s)+(s.trailColour===2?Math.round((1-level/LEVELS)*480):0)}
   // The trail options turned into what drawTrail needs, once per state.
   function trailSetup(s){
     if(trailLook&&trailLook.state===s)return trailLook
