@@ -338,6 +338,24 @@ namespace WaveCursor.Tests
             Assert.Null(Startup.ExeFromRunValue("\"unterminated"));
         }
 
+        /// <summary>Versions up to 1.3.0 wrote a "language" that nothing used.</summary>
+        [Fact]
+        public void FilesWithTheOldLanguageSettingStillLoad()
+        {
+            foreach (string language in new[] { "\"auto\"", "\"de\"", "null" })
+            {
+                AppSettings old = AppSettings.Parse(Encoding.UTF8.GetBytes(
+                    "{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0},\"keptOnce\":true,\"applyAtSignIn\":true,\"stableRoots\":[\"D:\\\\osu\"],\"language\":" + language +
+                    ",\"saved\":[{\"name\":\"mine\",\"cursor\":{\"size\":48,\"x\":0,\"y\":0}}],\"hotkeyModifiers\":2,\"hotkeyKey\":75,\"checkUpdates\":true,\"nightly\":true}"));
+                Assert.False(old.Incomplete); // nothing lost, so no .bad copy either
+                Assert.Equal(64, old.Applied.Size);
+                Assert.True(old.KeptOnce && old.ApplyAtSignIn && old.CheckUpdates && old.Nightly);
+                Assert.Equal(new[] { @"D:\osu" }, old.StableRoots);
+                Assert.Equal("mine", Assert.Single(old.Saved).Name);
+                Assert.Equal(75, old.HotkeyKey);
+            }
+        }
+
         [Fact]
         public void ShapeChangeDetection()
         {

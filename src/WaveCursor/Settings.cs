@@ -278,7 +278,6 @@ namespace WaveCursor
         [DataMember(Name = "keptOnce", Order = 2)] public bool KeptOnce;
         [DataMember(Name = "applyAtSignIn", Order = 3)] public bool ApplyAtSignIn;
         [DataMember(Name = "stableRoots", Order = 4)] public List<string> StableRoots = new List<string>();
-        [DataMember(Name = "language", Order = 5)] public string Language = "auto";
         /// <summary>Saved cursors, shown in the Customise menu and the tray menu.</summary>
         [DataMember(Name = "saved", Order = 6)] public List<SavedCursor> Saved = new List<SavedCursor>();
         /// <summary>Global shortcut that turns the cursor on and off: RegisterHotKey modifiers and virtual key, 0 for none.</summary>
@@ -325,7 +324,6 @@ namespace WaveCursor
             if (StableRoots.Count > 32) { StableRoots.RemoveRange(32, StableRoots.Count - 32); dropped++; }
             if (Saved.Count > MaxSaved) { Saved.RemoveRange(MaxSaved, Saved.Count - MaxSaved); dropped++; }
             if (dropped > 0) Incomplete = true;
-            if (Language == null) Language = "auto";
             if (HotkeyModifiers < 0 || HotkeyModifiers > 15 || HotkeyKey < 0 || HotkeyKey > 255) { HotkeyModifiers = HotkeyKey = 0; Incomplete = true; }
             if (LastUpdateCheck < 0 || LastUpdateCheck > DateTime.MaxValue.Ticks) LastUpdateCheck = 0;
         }
@@ -404,7 +402,6 @@ namespace WaveCursor
             Version = 1;
             Applied = CursorShape.Default();
             StableRoots = new List<string>();
-            Language = "auto";
             Saved = new List<SavedCursor>();
         }
     }
