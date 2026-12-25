@@ -255,6 +255,10 @@ namespace WaveCursor
                     SendNextHotkey(null);
                     Post("about", new Dictionary<string, object> { { "version", AppInfo.Version } });
                     SendUpdate();
+                    if (app.Settings.Tour) Post("tour");
+                    break;
+                case "tourShown": // once is enough, however far it gets
+                    if (app.Settings.Tour) { app.Settings.Tour = false; app.SaveSettings(); }
                     break;
                 case "height":
                     cssHeight = Math.Max(200, Math.Min(2000, Number(m, "h", cssHeight)));

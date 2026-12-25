@@ -173,4 +173,12 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorUpdateStatus{flex:1 0 100%;min-width:0;font-size:12px;color:var(--muted);line-height:1.4}
 #cursorUpdateStatus:empty{display:none}
 #cursorUpdateStatus.available{color:var(--pink);font-weight:650}
-#cursorEditor #cursorAbout{margin:24px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#cursorAboutRow{margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
+#cursorEditor #cursorAbout{margin:0}
+/* The tour. The frame's shadow dims everything else; it takes no clicks, so what it frames can be used. */
+#cursorTourFrame{position:absolute;z-index:190;border-radius:10px;box-shadow:0 0 0 2px var(--pink),0 0 0 3000px #0a0a0cb8;pointer-events:none}
+#cursorTour{position:absolute;z-index:210;left:26px;right:26px;padding:16px 18px 14px;border-radius:10px;background:#2a292e;border:1px solid #ffffff24;box-shadow:0 10px 30px #000a}
+#cursorEditor #cursorTour p{margin:6px 0 12px;font-size:13px;color:#d3d0d8}
+#cursorTour .cursorRow{gap:6px}
+#cursorTourCount{margin-right:auto;font-size:12px;color:var(--muted);font-weight:560}
+#cursorTour button{height:32px;padding:0 14px}

@@ -349,6 +349,8 @@ namespace WaveCursor
         [DataMember(Name = "nextKey", Order = 13)] public int NextKey;
         /// <summary>With <see cref="ApplyAtSignIn"/>: put on a random saved cursor that was kept before, not the last one.</summary>
         [DataMember(Name = "randomAtSignIn", Order = 14)] public bool RandomAtSignIn;
+        /// <summary>The tour is still to be shown. Only a first run sets it: a file from an older version doesn't have it.</summary>
+        [DataMember(Name = "tour", Order = 15)] public bool Tour;
 
         public const int MaxSaved = 24;
 
@@ -453,8 +455,8 @@ namespace WaveCursor
                     byte[] json = File.ReadAllBytes(path);
                     return json.Length > 32 * 1024 * 1024 ? Unreadable() : Parse(json); // room for every saved cursor
                 }
-                catch (FileNotFoundException) { return new AppSettings(); }
-                catch (DirectoryNotFoundException) { return new AppSettings(); }
+                catch (FileNotFoundException) { return new AppSettings { Tour = true }; }
+                catch (DirectoryNotFoundException) { return new AppSettings { Tour = true }; }
                 catch (Exception)
                 {
                     // Probably held for a moment by a virus scanner, backup or sync tool.

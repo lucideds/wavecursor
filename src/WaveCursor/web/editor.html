@@ -209,7 +209,7 @@
       <button class="pink" id="cursorUpdateInstall" hidden>Update</button>
     </div>
     <p>Asks GitHub for the newest release; nothing about you or your PC is sent. A download is only installed if it matches the release's checksum.</p>
-    <p id="cursorAbout"></p>
+    <div class="cursorRow" id="cursorAboutRow"><p id="cursorAbout"></p><button id="cursorTourStart">Show the tour</button></div>
   </div>
 
   <p id="cursorError" role="status" hidden></p>
@@ -222,6 +222,18 @@
       <button id="cursorApply">Done</button>
     </div>
     <p id="cursorState" role="status" hidden></p>
+  </div>
+  <!-- The tour: a frame round the part it is about, and a card (tour in editor.js). -->
+  <div id="cursorTourFrame" hidden></div>
+  <div id="cursorTour" role="dialog" aria-labelledby="cursorTourTitle" aria-describedby="cursorTourText" hidden>
+    <b id="cursorTourTitle"></b>
+    <p id="cursorTourText"></p>
+    <div class="cursorRow">
+      <span id="cursorTourCount"></span>
+      <button id="cursorTourSkip">Skip</button>
+      <button id="cursorTourBack">Back</button>
+      <button class="pink" id="cursorTourNext">Next</button>
+    </div>
   </div>
 </dialog>
 <script src="editor.js"></script>

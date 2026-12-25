@@ -285,6 +285,27 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
+        public void OnlyAFirstRunGetsTheTour()
+        {
+            WithSettingsFile(path =>
+            {
+                Assert.True(AppSettings.Load(path).Tour);                     // no file yet
+                Assert.True(AppSettings.Load(Path.Combine(path, "x", "settings.json")).Tour); // no folder either
+                File.WriteAllText(path, "{\"version\":1,\"applied\":{\"size\":64,\"x\":0,\"y\":0}}");
+                Assert.False(AppSettings.Load(path).Tour);                    // updated from an older version
+                File.WriteAllText(path, "{not json");
+                Assert.False(AppSettings.Load(path).Tour);
+                File.Delete(path);
+                AppSettings settings = AppSettings.Load(path);
+                settings.Save(path);
+                Assert.True(AppSettings.Load(path).Tour);                     // not shown yet, only saved
+                settings.Tour = false;
+                settings.Save(path);
+                Assert.False(AppSettings.Load(path).Tour);
+            });
+        }
+
+        [Fact]
         public void CorruptFileIsKeptBeforeItIsReplaced()
         {
             WithSettingsFile(path =>

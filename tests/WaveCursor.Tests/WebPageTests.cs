@@ -42,6 +42,16 @@ namespace WaveCursor.Tests
             Assert.Empty(ids.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key));
         }
 
+        /// <summary>The script looks elements up by id, and a missing one stops everything after it.</summary>
+        [Fact]
+        public void EveryIdTheScriptUsesExists()
+        {
+            string html = Read("web/editor.html"), js = Read("web/editor.js");
+            string[] used = Regex.Matches(js, @"(?:byId\('|'#)(cursor\w+)'").Cast<Match>().Select(m => m.Groups[1].Value).Distinct().ToArray();
+            Assert.True(used.Length > 40);
+            foreach (string id in used) Assert.Contains("id=\"" + id + "\"", html);
+        }
+
         [Fact]
         public void PageKeepsTheStrictContentSecurityPolicy()
         {

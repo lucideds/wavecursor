@@ -866,6 +866,7 @@
     else if(m.type==='nextHotkey')showHotkey('cursorNextHotkey',m)
     else if(m.type==='update')showUpdate(m)
     else if(m.type==='about')byId('cursorAbout').textContent='wave cursor '+m.version
+    else if(m.type==='tour')startTour()
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
   })
 
@@ -1149,17 +1150,78 @@
   byId('cursorUpdateCheck').onclick=()=>send('checkUpdate')
   byId('cursorUpdateInstall').onclick=()=>send('installUpdate')
 
+  // ------------------------------------------------------------ tour
+  // Shown once on a first run (the app says so) and from App settings. Each step frames its part of the main screen.
+  // Everything else is inert meanwhile; with use, the framed part still works, so it can be tried.
+  const steps=[
+    {at:['#cursorTop'],use:true,title:'Pick a cursor',
+      text:'Click one of your installed osu! skins, or use Choose cursor for an .osk or .png file. You can also drop a file on this window.'},
+    {at:['.cursorStage','#cursorMain'],use:true,title:'Make it fit',
+      text:'Set the size and the click point: the exact spot that clicks. Move your mouse over the box on the right to try the cursor.'},
+    {at:['.cursorActions'],title:'Apply, then Keep',
+      text:'Apply puts the cursor on everywhere in Windows. Click Keep within 15 seconds, or your old pointer comes back by itself. Revert brings it back any time.'},
+    {at:['#cursorCustomise','#cursorSavedButton','#cursorGear'],title:'More to explore',
+      text:'The palette opens Customise, with colours, trails and click effects. The floppy disk opens Saved cursors. The gear opens App settings, with startup, shortcuts and updates.'},
+    {at:['#cursorApply'],title:'It stays in the tray',
+      text:'Done closes this window, but wave cursor keeps running next to the clock. Click its icon to open this window again, or right-click it to turn the cursor off or quit.'},
+  ]
+  const tourCard=byId('cursorTour'),tourFrame=byId('cursorTourFrame')
+  let tourStep=-1,tourFrom=null
+  function placeTour(){
+    if(tourStep<0)return
+    const home=editor.getBoundingClientRect(),boxes=steps[tourStep].at.map(s=>document.querySelector(s).getBoundingClientRect())
+    const pad=8,left=Math.min(...boxes.map(b=>b.left))-home.left-pad,right=Math.max(...boxes.map(b=>b.right))-home.left+pad
+    const top=Math.min(...boxes.map(b=>b.top))-home.top-pad,bottom=Math.max(...boxes.map(b=>b.bottom))-home.top+pad
+    tourFrame.style.cssText='left:'+left+'px;top:'+top+'px;width:'+(right-left)+'px;height:'+(bottom-top)+'px'
+    // Under the frame if there is room, else over it.
+    const height=tourCard.offsetHeight,under=bottom+12
+    tourCard.style.top=Math.max(8,under+height<=editor.offsetHeight-8?under:top-12-height)+'px'
+  }
+  function showTour(next){
+    tourStep=next
+    const step=steps[next],framed=step?step.at.map(s=>document.querySelector(s)):[]
+    tourCard.hidden=tourFrame.hidden=!step
+    for(const el of editor.children)el.inert=!!step&&el!==tourCard&&el!==ghost&&el.id!=='cursorClose'&&!(step.use&&framed.includes(el))
+    if(!step){
+      if(tourFrom&&tourFrom.isConnected&&tourFrom.offsetHeight)tourFrom.focus()
+      return
+    }
+    byId('cursorTourTitle').textContent=step.title
+    byId('cursorTourText').textContent=step.text
+    byId('cursorTourCount').textContent=(next+1)+' of '+steps.length
+    byId('cursorTourBack').hidden=!next
+    byId('cursorTourSkip').hidden=next===steps.length-1
+    byId('cursorTourNext').textContent=next===steps.length-1?'Got it':'Next'
+    placeTour()
+    byId('cursorTourNext').focus({preventScroll:true})
+    tourCard.scrollIntoView({block:'nearest'})
+  }
+  function startTour(){
+    show('main')
+    tourFrom=byId('cursorCustomise')
+    showTour(0)
+    send('tourShown')
+  }
+  byId('cursorTourStart').onclick=startTour
+  byId('cursorTourNext').onclick=()=>showTour(tourStep+1)
+  byId('cursorTourBack').onclick=()=>showTour(tourStep-1)
+  byId('cursorTourSkip').onclick=()=>showTour(steps.length)
+
   // A frameless window: drag it by any empty part of the panel; Esc goes back, or closes it like the dialog.
   editor.addEventListener('mousedown',e=>{
-    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,.gallery,output,p,b,h3'))send('drag')
+    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,.gallery,#cursorTour,output,p,b,h3'))send('drag')
   })
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return
-    if(view!=='main')back()
+    if(!tourCard.hidden)showTour(steps.length)
+    else if(view!=='main')back()
     else send('close')
   })
   document.addEventListener('contextmenu',e=>e.preventDefault())
-  new ResizeObserver(()=>send('height',{h:Math.ceil(editor.getBoundingClientRect().height)})).observe(editor)
+  new ResizeObserver(()=>{
+    placeTour()
+    send('height',{h:Math.ceil(editor.getBoundingClientRect().height)})
+  }).observe(editor)
 
   update('off')
   send('ready')
