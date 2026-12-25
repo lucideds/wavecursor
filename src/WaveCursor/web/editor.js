@@ -8,6 +8,33 @@
   const send=(type,data)=>{if(host)host.postMessage(Object.assign({type},data||{}))}
   const clamp=n=>Math.min(1,Math.max(0,n))
 
+  // ------------------------------------------------------------ motion
+  // What appears on the page slides in a little and fades in; what goes just goes, so nothing waits for an animation
+  // and the window's height changes once. [hidden] is always the truth, and a stopped animation leaves the end state.
+  // Times come from the style sheet, where reduced motion makes them 1 ms. Not for the cursor preview.
+  const motion=name=>parseFloat(getComputedStyle(root).getPropertyValue(name))||0
+  const entering=new WeakMap()
+  function enter(el,x=0,y=0,time='--normal'){
+    if(entering.has(el))entering.get(el).cancel()
+    const duration=motion(time)
+    if(duration<=1||!el.checkVisibility())return
+    entering.set(el,el.animate([{opacity:0,transform:'translate('+x+'px,'+y+'px)',offset:0}],
+      {duration,easing:getComputedStyle(root).getPropertyValue('--ease').trim()}))
+  }
+  // Shows or hides; animates only when that is a change, so it can be called on every slider step.
+  function reveal(el,on,x=0,y=-4){
+    if(el.hidden===!on)return
+    el.hidden=!on
+    if(on)enter(el,x,y)
+  }
+  // Sets a text and animates it if it is a new one, not the same with other numbers.
+  function say(el,text,x=0,y=-3){
+    const words=s=>s.replace(/\d+/g,'')
+    const fresh=words(el.textContent)!==words(text)
+    if(el.textContent!==text)el.textContent=text
+    if(text&&fresh)enter(el,x,y)
+  }
+
   // src/icons.js
   // gear: Feather "settings" (MIT).
   // save: Feather "save" (MIT), a floppy disk.
@@ -633,7 +660,7 @@
     },m.jiffies*1000/60)
   }
   function drawEditor(){
-    byId('cursorName').textContent=draft.name
+    say(byId('cursorName'),draft.name)
     byId('cursorSize').value=draft.size
     byId('cursorSize').style.setProperty('--progress',(draft.size-16)/112*100+'%')
     byId('cursorValue').textContent=Number((draft.size/64).toFixed(2))+'× · '+draft.size+' px'
@@ -647,21 +674,21 @@
       }
       else el.value=String(value)
     }
-    byId('cursorTrailHueRow').hidden=draft.trailColour!==1
-    for(const row of ['cursorClickColourRow','cursorClickSizeRow','cursorClickLengthRow','cursorClickOpacityRow'])byId(row).hidden=!draft.click
+    reveal(byId('cursorTrailHueRow'),draft.trailColour===1)
+    for(const row of ['cursorClickColourRow','cursorClickSizeRow','cursorClickLengthRow','cursorClickOpacityRow'])reveal(byId(row),!!draft.click)
     byId('cursorPress').value=draft.shrink?'shrink':draft.grow?'grow':'none'
-    byId('cursorShrinkSizeRow').hidden=!draft.shrink
-    byId('cursorGrowSizeRow').hidden=draft.shrink||!draft.grow
-    byId('cursorButtonsRow').hidden=!draft.click&&!draft.shrink&&!draft.grow
-    byId('cursorClickRgbRow').hidden=!draft.click||draft.clickColour!==2
+    reveal(byId('cursorShrinkSizeRow'),!!draft.shrink)
+    reveal(byId('cursorGrowSizeRow'),!draft.shrink&&!!draft.grow)
+    reveal(byId('cursorButtonsRow'),!!(draft.click||draft.shrink||draft.grow))
+    reveal(byId('cursorClickRgbRow'),!!draft.click&&draft.clickColour===2)
     byId('cursorClickRgb').value=hex(draft.clickRgb)
     byId('cursorClickRgbValue').textContent=hex(draft.clickRgb).toUpperCase()
     byId('cursorTrailStyle').options[0].textContent=!draft.tail?'Automatic':draft.image?'Skin trail':'Glow'
     const pointers=!draft.allPointers?'two':draft.keepText?'most':'all'
     byId('cursorPointers').value=pointers
-    byId('cursorPointersHint').textContent={two:'Text, busy and resize pointers stay as Windows draws them.',
+    say(byId('cursorPointersHint'),{two:'Text, busy and resize pointers stay as Windows draws them.',
       most:'Every pointer uses this image except the text cursor, so you can still see where you type.',
-      all:'Every pointer uses this image and click point, including text, busy and resize.'}[pointers]
+      all:'Every pointer uses this image and click point, including text, busy and resize.'}[pointers])
     byId('cursorAnchor').value=draft.corner?'corner':isCentred(draft,bitmap)?'center':'manual'
     const look=lookOf(draft)
     pointImg.src=render(bitmap,96,null,look)
@@ -696,37 +723,41 @@
   function showError(text){
     error.textContent=text
     error.hidden=false
+    enter(error,0,-3)  // also when it says the same again
   }
   // Apply starts the 15 second check; Keep (with a countdown) confirms it; Revert puts Windows' pointers back.
-  let countdown=0
+  let countdown=0,timeLeft=null
   // The Apply/Keep footer belongs to the cursor; on the app Settings screen it shows only while Keep is needed.
   // On Settings it also shows once Pointers is changed there, since that needs Apply.
   let pointersChanged=false
   function syncActions(){
-    document.querySelector('.cursorActions').hidden=view==='settings'&&!pointersChanged&&status!=='trial'&&status!=='error'
+    reveal(document.querySelector('.cursorActions'),view!=='settings'||pointersChanged||status==='trial'||status==='error')
   }
   function update(next,text){
     status=next
+    syncActions()  // first: Keep can't take the focus while its row is hidden
     const running=status==='trial'||status==='active'||status==='spawning'
-    test.hidden=status==='trial'
-    keep.hidden=status!=='trial'
+    reveal(test,status!=='trial',0,4)
+    reveal(keep,status==='trial',0,4)
     test.textContent=status==='active'?'Applied':status==='spawning'?'Applying…':'Apply'
     test.disabled=running
     restore.disabled=!running||status==='spawning'
     clearInterval(countdown)
+    if(timeLeft)timeLeft.cancel()
     if(status==='trial'){
       const end=Date.now()+15000
       const tick=()=>{keep.textContent='Keep · '+Math.max(0,Math.ceil((end-Date.now())/1000))}
       tick()
       countdown=setInterval(tick,250)
+      if(motion('--normal')>1)timeLeft=keep.animate({transform:['scaleX(1)','scaleX(0)']},{duration:15000,pseudoElement:'::after'})
       keep.focus()
     }
     const state=byId('cursorState')
-    state.textContent=status==='trial'?'Click Keep, or Windows goes back to your previous cursor when the countdown ends.':
+    const note=status==='trial'?'Click Keep, or Windows goes back to your previous cursor when the countdown ends.':
       status==='error'?(text||'Pointer error. Check the pointer scheme in Windows mouse settings.'):''
+    state.hidden=!note
+    say(state,note)
     state.classList.toggle('error',status==='error')
-    state.hidden=!state.textContent
-    syncActions()
   }
   // A searchable grid of cursors. A picture is asked for when its tile scrolls into view (thumb/… in WebSettingsForm),
   // so a long list costs nothing until it is looked at. One tile is in the tab order; the arrow keys move between them.
@@ -739,6 +770,7 @@
         seen.unobserve(e.target)
         const img=e.target.firstChild
         img.onerror=()=>{e.target.classList.add('broken');e.target.title+=' (can’t be read)'}
+        img.onload=()=>e.target.classList.add('loaded')
         img.src='thumb/'+kind+'/'+list+'/'+e.target.dataset.index
       }
     },{root:box,rootMargin:'90px'})
@@ -755,10 +787,12 @@
     }
     function filter(){
       const words=search.value.toLowerCase().split(/\s+/).filter(Boolean)
+      const found=tiles.filter(t=>t.hidden)
       for(const t of tiles)t.hidden=!words.every(w=>t.dataset.name.includes(w))
-      const any=shown().length>0
-      note.hidden=any
+      const visible=shown()
+      for(const t of visible.slice(0,25))if(found.includes(t))enter(t)  // no more than fit in the grid
       note.textContent=tiles.length?'Nothing matches “'+search.value.trim()+'”.':empty
+      reveal(note,!visible.length)
       tabStop()
     }
     search.oninput=()=>{filter();box.scrollTop=0}
@@ -829,25 +863,25 @@
     saved.fill(m.names,m.list)
     savedPicked()
     const hint=byId('cursorSavedHint')
-    hint.textContent='Saved cursors are also in the tray menu.'
+    say(hint,'Saved cursors are also in the tray menu.')
     hint.classList.remove('error')
   }
   function savedError(text){
     const hint=byId('cursorSavedHint')
-    hint.textContent=text
+    say(hint,text)
     hint.classList.add('error')
   }
   function savedNote(m){
     const hint=byId('cursorSavedHint')
     if(m.index>=0){saved.show(m.index);savedPicked()}
-    hint.textContent=m.text
+    say(hint,m.text)
     hint.classList.remove('error')
   }
   function showHotkey(id,m){
     byId(id).value=m.text||''
     byId(id+'Clear').disabled=!m.text
     const hint=byId('cursorHotkeyHint')
-    hint.textContent=m.error||'They work in any app. Use Ctrl or Alt with a letter, number or F-key.'
+    say(hint,m.error||'They work in any app. Use Ctrl or Alt with a letter, number or F-key.')
     hint.classList.toggle('error',!!m.error)
   }
 
@@ -1007,17 +1041,18 @@
     launch.checked=s.launch
     apply.checked=s.apply
     apply.disabled=!s.keptOnce
-    byId('cursorStartupApplyRow').hidden=!s.launch
+    reveal(byId('cursorStartupApplyRow'),s.launch)
     byId('cursorStartupRandom').checked=s.random
     byId('cursorStartupRandom').disabled=!s.canRandom
-    byId('cursorStartupRandomRow').hidden=!s.launch||!s.apply
-    hint.textContent=s.error||(!s.launch?'':!s.keptOnce?'Keep a cursor once to apply it at startup.':
+    reveal(byId('cursorStartupRandomRow'),s.launch&&s.apply)
+    const note=s.error||(!s.launch?'':!s.keptOnce?'Keep a cursor once to apply it at startup.':
       !s.apply?'Applying puts your kept cursor on as soon as you sign in, without the Keep countdown.':
       s.random?'Picks one of the saved cursors you have kept before each time you sign in.':
       s.canRandom?'Puts your kept cursor on as soon as you sign in, without the Keep countdown.':
       'Puts your kept cursor on as soon as you sign in. To pick a random one, save a cursor you have kept.')
+    hint.hidden=!note
+    say(hint,note)
     hint.classList.toggle('error',!!s.error)
-    hint.hidden=!hint.textContent
   }
   byId('cursorStartup').onchange=e=>send('startup',{launch:e.target.checked})
   byId('cursorStartupApply').onchange=e=>send('startup',{apply:e.target.checked})
@@ -1035,17 +1070,23 @@
   // either of those; Back (and Esc) returns to the screen they were opened from.
   let view='main',returnTo='main'
   const onTop=v=>v==='settings'||v==='saved'
+  const order=['main','custom','saved','settings']  // a later screen comes in from the right, an earlier one from the left
   function show(next){
     if(onTop(next)&&!onTop(view))returnTo=view
     if(next==='settings'&&view!=='settings')pointersChanged=false
+    const x=12*Math.sign(order.indexOf(next)-order.indexOf(view))
     view=next
     byId('cursorTop').hidden=byId('cursorMain').hidden=view!=='main'
     byId('cursorCustom').hidden=view!=='custom'
     byId('cursorSavedView').hidden=view!=='saved'
     byId('cursorSettings').hidden=view!=='settings'
     document.querySelector('.cursorStage').hidden=view==='settings'
-    byId('cursorBack').hidden=view==='main'
-    byId('cursorHeading').textContent={main:'wave cursor',custom:'Customise',saved:'Saved cursors',settings:'Settings'}[view]
+    reveal(byId('cursorBack'),view!=='main',4,0)
+    say(byId('cursorHeading'),{main:'wave cursor',custom:'Customise',saved:'Saved cursors',settings:'Settings'}[view],x,0)
+    if(x){
+      for(const part of {main:['cursorTop','cursorMain'],custom:['cursorCustom'],saved:['cursorSavedView'],settings:['cursorSettings']}[view])enter(byId(part),x)
+      enter(document.querySelector('.cursorStage'))  // it is at another height on each screen
+    }
     byId('cursorGear').setAttribute('aria-pressed',view==='settings')
     byId('cursorSavedButton').setAttribute('aria-pressed',view==='saved')
     byId('cursorCustomise').setAttribute('aria-pressed',view==='custom')
@@ -1060,12 +1101,15 @@
   byId('cursorSavedButton').onclick=()=>view==='saved'?back():show('saved')
   const tabs=[...document.querySelectorAll('[role=tab]')]
   function showTab(tab){
+    const from=tabs.findIndex(t=>t.getAttribute('aria-selected')==='true'),to=tabs.indexOf(tab)
+    tab.parentElement.style.setProperty('--tab',to)
     for(const t of tabs){
       const on=t===tab
       t.setAttribute('aria-selected',on)
       t.tabIndex=on?0:-1
       document.querySelector('[data-pane="'+t.dataset.tab+'"]').hidden=!on
     }
+    if(to!==from)enter(document.querySelector('[data-pane="'+tab.dataset.tab+'"]'),12*Math.sign(to-from))
   }
   tabs.forEach((t,i)=>{
     t.onclick=()=>showTab(t)
@@ -1132,16 +1176,16 @@
   function showUpdate(m){
     byId('cursorUpdates').checked=m.on
     byId('cursorChannel').value=m.nightly?'nightly':'stable'
-    byId('cursorChannelHint').textContent=m.nightly?
+    say(byId('cursorChannelHint'),m.nightly?
       'Every change as soon as it passes its tests. Newest features, but may have bugs. Switch back to Stable any time; the next release then installs over it.':
-      'Tested, numbered releases only.'
+      'Tested, numbered releases only.')
 
     const status=byId('cursorUpdateStatus')
-    status.textContent=m.status||(m.on?'':'Off: the app never goes online.')
+    say(status,m.status||(m.on?'':'Off: the app never goes online.'))
     status.classList.toggle('available',!!m.available&&!m.busy)
     byId('cursorUpdateCheck').disabled=m.busy
     const install=byId('cursorUpdateInstall')
-    install.hidden=!m.available
+    reveal(install,!!m.available,0,4)
     install.disabled=m.busy
     install.textContent=m.available?'Update to '+m.available:'Update'
   }
@@ -1166,35 +1210,49 @@
       text:'Done closes this window, but wave cursor keeps running next to the clock. Click its icon to open this window again, or right-click it to turn the cursor off or quit.'},
   ]
   const tourCard=byId('cursorTour'),tourFrame=byId('cursorTourFrame')
-  let tourStep=-1,tourFrom=null
-  function placeTour(){
+  let tourStep=-1,tourFrom=null,tourMove=null
+  // Where an element is laid out in the window, whatever animation is moving it now.
+  function placeOf(el){
+    let left=0,top=0
+    for(let e=el;e&&e!==editor;e=e.offsetParent){left+=e.offsetLeft;top+=e.offsetTop}
+    return {left,top,right:left+el.offsetWidth,bottom:top+el.offsetHeight}
+  }
+  // The frame glides by CSS. The card is put in place at once, then slides there from where it was seen.
+  function placeTour(first,scroll){
     if(tourStep<0)return
-    const home=editor.getBoundingClientRect(),boxes=steps[tourStep].at.map(s=>document.querySelector(s).getBoundingClientRect())
-    const pad=8,left=Math.min(...boxes.map(b=>b.left))-home.left-pad,right=Math.max(...boxes.map(b=>b.right))-home.left+pad
-    const top=Math.min(...boxes.map(b=>b.top))-home.top-pad,bottom=Math.max(...boxes.map(b=>b.bottom))-home.top+pad
+    const boxes=steps[tourStep].at.map(s=>placeOf(document.querySelector(s)))
+    const pad=8,left=Math.min(...boxes.map(b=>b.left))-pad,right=Math.max(...boxes.map(b=>b.right))+pad
+    const top=Math.min(...boxes.map(b=>b.top))-pad,bottom=Math.max(...boxes.map(b=>b.bottom))+pad
     tourFrame.style.cssText='left:'+left+'px;top:'+top+'px;width:'+(right-left)+'px;height:'+(bottom-top)+'px'
     // Under the frame if there is room, else over it.
     const height=tourCard.offsetHeight,under=bottom+12
+    const seen=()=>tourCard.getBoundingClientRect().top-editor.getBoundingClientRect().top
+    const was=seen()
+    if(tourMove)tourMove.cancel()
     tourCard.style.top=Math.max(8,under+height<=editor.offsetHeight-8?under:top-12-height)+'px'
+    if(scroll)tourCard.scrollIntoView({block:'nearest'})
+    const by=was-seen(),duration=motion('--slow')
+    if(!first&&Math.abs(by)>=1&&duration>1)
+      tourMove=tourCard.animate({transform:['translateY('+by+'px)','none']},{duration,easing:getComputedStyle(root).getPropertyValue('--ease').trim()})
   }
   function showTour(next){
-    tourStep=next
-    const step=steps[next],framed=step?step.at.map(s=>document.querySelector(s)):[]
+    const step=steps[next],first=tourCard.hidden,x=first?0:12*Math.sign(next-tourStep)
+    tourStep=step?next:-1
+    const framed=step?step.at.map(s=>document.querySelector(s)):[]
     tourCard.hidden=tourFrame.hidden=!step
-    for(const el of editor.children)el.inert=!!step&&el!==tourCard&&el!==ghost&&el.id!=='cursorClose'&&!(step.use&&framed.includes(el))
+    for(const el of editor.children)el.inert=el===tourCard?!step:!!step&&el!==ghost&&el.id!=='cursorClose'&&!(step.use&&framed.includes(el))
     if(!step){
       if(tourFrom&&tourFrom.isConnected&&tourFrom.offsetHeight)tourFrom.focus()
       return
     }
-    byId('cursorTourTitle').textContent=step.title
-    byId('cursorTourText').textContent=step.text
+    say(byId('cursorTourTitle'),step.title,x,0)
+    say(byId('cursorTourText'),step.text,x,0)
     byId('cursorTourCount').textContent=(next+1)+' of '+steps.length
-    byId('cursorTourBack').hidden=!next
-    byId('cursorTourSkip').hidden=next===steps.length-1
+    reveal(byId('cursorTourBack'),!!next,0,0)
+    reveal(byId('cursorTourSkip'),next<steps.length-1,0,0)
     byId('cursorTourNext').textContent=next===steps.length-1?'Got it':'Next'
-    placeTour()
     byId('cursorTourNext').focus({preventScroll:true})
-    tourCard.scrollIntoView({block:'nearest'})
+    placeTour(first,true)
   }
   function startTour(){
     show('main')

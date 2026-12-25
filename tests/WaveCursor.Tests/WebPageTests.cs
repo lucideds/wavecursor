@@ -59,6 +59,29 @@ namespace WaveCursor.Tests
             Assert.DoesNotContain("http://", Read("web/editor.js"));
         }
 
+        /// <summary>
+        /// Animations of the page itself take their times from variables, which reduced motion shortens to nothing. The
+        /// cursor preview's are fixed, because it must look like the real pointer whatever Windows is set to.
+        /// </summary>
+        [Fact]
+        public void ReducedMotionStopsThePageButNotThePreview()
+        {
+            string css = Regex.Replace(Read("web/editor.css"), @"/\*.*?\*/", "", RegexOptions.Singleline).Replace("\r", "");
+            Assert.Contains("@media (prefers-reduced-motion:reduce){:root{--fast:1ms;--normal:1ms;--slow:1ms}}", css);
+            var preview = new Regex(@"\.(wave(Press|Trail|Ripple)|tryCursor)");
+            int page = 0, fixedTimes = 0;
+            foreach (Match rule in Regex.Matches(css, @"([^{}]+)\{([^{}]*)\}"))
+            {
+                foreach (Match m in Regex.Matches(rule.Groups[2].Value, @"(?:transition|animation)(?:-duration)?:([^;]+)"))
+                {
+                    if (preview.IsMatch(rule.Groups[1].Value)) { fixedTimes++; Assert.DoesNotContain("var(--", m.Value); }
+                    else { page++; Assert.DoesNotMatch(@"[\d.]m?s\b", m.Value); Assert.Contains("var(--", m.Value); }
+                }
+            }
+            Assert.True(page > 10);
+            Assert.Equal(2, fixedTimes);   // the size while pressed and the pulse
+        }
+
         [Fact]
         public void RainbowShowsMostOfTheWheelBeforeTheTrailFades()
         {

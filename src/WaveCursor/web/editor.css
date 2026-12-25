@@ -5,17 +5,22 @@
 *{box-sizing:border-box}
 :root{
   color-scheme:dark;--pink:#ff80ab;--muted:#aaa8af;--panel:#1b1b1e;--base:#101012;
-  --line:#ffffff16;--slider:var(--pink);--arrow:default;--aim:pointer;--scrub:pointer;--grain:.0442
+  --line:#ffffff16;--slider:var(--pink);--arrow:default;--aim:pointer;--scrub:pointer;--grain:.0442;
+  --fast:120ms;--normal:180ms;--slow:240ms;--ease:cubic-bezier(.2,.7,.3,1)
 }
+/* Every animation of the page itself takes its time from these (editor.js too, see enter()), so this turns them all off.
+   The cursor preview (.wave…, .tryCursor) has fixed times on purpose: it must look like the real pointer. */
+@media (prefers-reduced-motion:reduce){:root{--fast:1ms;--normal:1ms;--slow:1ms}}
 body{margin:0;background:var(--panel);color:#f7f6f7;font:520 14px Manrope,"Segoe UI",sans-serif;user-select:none;overflow:hidden auto;cursor:var(--arrow)}
 button,.cursorRow{display:flex;align-items:center}
 [hidden]{display:none!important}
 button,input,select{font:inherit;color:inherit;background:none;border:none}
 button,select,input[type=checkbox]{cursor:var(--aim)}
-button{justify-content:center;gap:8px;border-radius:6px;min-width:34px;height:34px;color:var(--muted);font-weight:620;transition:background .15s,color .15s,transform .15s}
+button{justify-content:center;gap:8px;border-radius:6px;min-width:34px;height:34px;color:var(--muted);font-weight:620;transition:background var(--fast) var(--ease),color var(--fast) var(--ease),opacity var(--fast) var(--ease),box-shadow var(--fast) var(--ease),transform var(--fast) var(--ease)}
 button:hover{background:#ffffff0b;color:white}
 button:active{transform:scale(.94)}
 button:disabled{opacity:.45;cursor:var(--arrow)}
+select,input[type=text],input[type=color]{transition:border-color var(--fast) var(--ease),background-color var(--fast) var(--ease),color var(--fast) var(--ease)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pink);outline-offset:-2px}
 svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 h1,h2{margin:0;line-height:1.2}
@@ -24,7 +29,9 @@ select{background:#ffffff08;border-radius:6px;padding:0 14px;gap:9px;color:var(-
 select{height:34px;padding:0 6px;background:var(--base);cursor:var(--aim)}
 input[type=range]{appearance:none;min-width:0;height:16px;margin:0;padding:0;cursor:var(--scrub);background:none}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:5px;background:linear-gradient(to right,var(--slider) var(--progress,0%),#ffffff38 0)}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;margin-top:-3.5px;border-radius:50%;background:white;box-shadow:0 1px 4px #0005}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;margin-top:-3.5px;border-radius:50%;background:white;box-shadow:0 1px 4px #0005;transition:transform var(--fast) var(--ease)}
+input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.35)}
 ::-webkit-scrollbar{width:4px}
 ::-webkit-scrollbar-thumb{background:#ffffff29;border-radius:4px}
 p{color:var(--muted);line-height:1.55}
@@ -43,17 +50,19 @@ dialog{
 #cursorSavedButton{right:96px}
 #cursorCustomise{right:134px}
 #cursorGear[aria-pressed=true],#cursorSavedButton[aria-pressed=true],#cursorCustomise[aria-pressed=true]{color:var(--pink);background:#ffffff0b}
-dialog[open]{animation:waveFade .17s ease-out}
+dialog[open]{animation:waveFade var(--normal) var(--ease)}
 @keyframes waveFade{from{opacity:0}}
 
-#cursorEditor input[type=checkbox]{appearance:none;width:36px;height:20px;padding:3px;margin:0;border-radius:20px;background:#424146;transition:background .16s ease-out}
-#cursorEditor input[type=checkbox]:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .16s ease-out}
+#cursorEditor input[type=checkbox]{appearance:none;width:36px;height:20px;padding:3px;margin:0;border-radius:20px;background:#424146;transition:background var(--normal) var(--ease),opacity var(--fast) var(--ease)}
+#cursorEditor input[type=checkbox]:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform var(--normal) var(--ease),background var(--normal) var(--ease)}
 #cursorEditor input:checked{background:var(--pink)}
 #cursorEditor input:checked:before{transform:translateX(16px);background:#20161c}
 
 /* A skin or image dragged over the window (see dropFile in editor.js). */
-#cursorEditor.dropping:after{content:'Drop to use this cursor';position:fixed;inset:8px;z-index:300;display:grid;place-items:center;
-  border:2px dashed var(--pink);border-radius:8px;background:#1b1b1ee6;color:var(--pink);font-weight:650;pointer-events:none}
+#cursorEditor:after{content:'Drop to use this cursor';position:fixed;inset:8px;z-index:300;display:grid;place-items:center;
+  border:2px dashed var(--pink);border-radius:8px;background:#1b1b1ee6;color:var(--pink);font-weight:650;pointer-events:none;
+  opacity:0;visibility:hidden;transform:scale(.985);transition:opacity var(--fast) var(--ease),transform var(--fast) var(--ease),visibility var(--fast)}
+#cursorEditor.dropping:after{opacity:1;visibility:visible;transform:none}
 
 /* src/cursor.css */
 .waveTrail,.wavePress{position:fixed;inset:0 auto auto 0;z-index:200;pointer-events:none;width:0;height:0}
@@ -83,7 +92,8 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorPoint img{width:100%;height:100%;pointer-events:none}
 #cursorPoint i{
   position:absolute;transform:translate(-50%,-50%);pointer-events:none;border-radius:50%;
-  width:9px;height:9px;border:2px solid white;box-shadow:0 0 0 1px #000b;background:var(--pink)
+  width:9px;height:9px;border:2px solid white;box-shadow:0 0 0 1px #000b;background:var(--pink);
+  transition:left var(--fast) var(--ease),top var(--fast) var(--ease)
 }
 #cursorTry{display:grid;place-items:center;text-align:center;padding:8px;font-size:12px;color:var(--muted);cursor:none}
 /* The preview cursor, drawn by the page (see showGhost in editor.js). Above the trail, below the press. */
@@ -97,8 +107,10 @@ dialog[open]{animation:waveFade .17s ease-out}
 .gallery button{display:block;width:100%;min-width:0;height:78px;padding:5px 4px 0;font-size:11px;font-weight:560;content-visibility:auto;contain-intrinsic-size:auto 78px}
 .gallery button:active{transform:none}
 .gallery button[aria-selected=true]{background:#ff80ab26;color:white;box-shadow:inset 0 0 0 1px var(--pink)}
-.gallery img{display:block;width:48px;height:48px;margin:0 auto 3px;pointer-events:none}
-.gallery img:not([src]),.gallery .broken img{visibility:hidden}
+.gallery img{display:block;width:48px;height:48px;margin:0 auto 3px;pointer-events:none;opacity:0;
+  transition:opacity var(--normal) var(--ease),transform var(--fast) var(--ease)}
+.gallery .loaded img{opacity:1}
+.gallery button:hover img{transform:scale(1.07)}
 .gallery .broken{opacity:.45}
 .gallery span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:16px}
 #cursorEditor .gallery p{grid-column:1/-1;margin:0;padding:52px 24px;text-align:center}
@@ -106,6 +118,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 .galleryBar input,.cursorPanel input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
 .galleryBar input::placeholder{color:var(--muted)}
 .galleryBar button{flex:none;padding:0 10px;font-size:13px}
+select:hover,input[type=text]:hover,#cursorClickRgb:hover{border-color:#ffffff38}
+input[type=text]:focus{border-color:#ff80ab80}
+#cursorDelete{min-width:70px}
 #cursorSavedView .gallery{height:260px;margin-bottom:12px}
 #cursorEditor input[type=range]{margin-left:auto;width:52%}
 #cursorEditor label output{color:var(--pink);min-width:100px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
@@ -122,6 +137,9 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorReset{margin-right:auto}
 .cursorActions button{white-space:nowrap;flex:none}
 #cursorTest,#cursorKeep{min-width:92px;font-variant-numeric:tabular-nums}
+/* The time left to click Keep, run down by update() in editor.js. */
+#cursorKeep{position:relative;overflow:hidden}
+#cursorKeep:after{content:'';position:absolute;inset:auto 0 0;height:3px;background:#281725a6;transform:scaleX(0);transform-origin:left}
 #cursorEditor #cursorState{font-size:12px;margin:10px 0 0;color:#cac4ce;line-height:1.5}
 #cursorEditor #cursorState.error,#cursorEditor #cursorStartupHint.error{color:var(--pink)}
 
@@ -130,9 +148,12 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorBack{margin-left:-9px}
 /* The way into the Customise menu, on the main screen. */
 /* Customise menu: tabs, then compact rows. */
-.cursorTabs{display:flex;gap:4px;padding:3px;border-radius:8px;background:var(--base);border:1px solid #ffffff15;margin:0 0 6px}
-.cursorTabs button{flex:1;height:30px;font-size:13px}
-.cursorTabs button[aria-selected=true]{background:#ffffff14;color:white}
+.cursorTabs{position:relative;display:flex;gap:4px;padding:3px;border-radius:8px;background:var(--base);border:1px solid #ffffff15;margin:0 0 6px}
+.cursorTabs button{position:relative;flex:1;height:30px;font-size:13px}
+.cursorTabs button[aria-selected=true]{color:white}
+/* The selected tab's background slides to it; --tab is its number (showTab in editor.js). */
+.cursorTabs:before{content:'';position:absolute;left:3px;top:3px;width:calc((100% - 14px)/3);height:30px;border-radius:6px;background:#ffffff14;
+  transform:translateX(calc(var(--tab,0)*(100% + 4px)));transition:transform var(--normal) var(--ease)}
 #cursorCustom section{min-height:330px}
 #cursorEditor .cursorPanel label{margin:13px 0}
 #cursorEditor .cursorPanel p{margin:4px 0 0}
@@ -156,7 +177,7 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor label output{cursor:text;border-radius:4px}
 #cursorEditor label output:hover{text-decoration:underline dotted;text-underline-offset:3px}
 .cursorValueEdit{width:62px;height:24px;margin-left:auto;padding:0 6px;border-radius:5px;background:var(--base);border:1px solid var(--pink)!important;
-  color:var(--pink)!important;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+  color:var(--pink)!important;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;outline:none;animation:waveFade var(--fast) var(--ease)}
 #cursorMain .cursorValueEdit{width:100px}
 /* Click colour: a swatch that opens the colour picker, with its hex value. */
 .cursorSwatch{display:flex;align-items:center;gap:10px}
@@ -182,3 +203,14 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorTour .cursorRow{gap:6px}
 #cursorTourCount{margin-right:auto;font-size:12px;color:var(--muted);font-weight:560}
 #cursorTour button{height:32px;padding:0 14px}
+/* Both fade in and out: the display transition keeps them drawn while they leave, though they are already hidden and
+   inert. The frame glides between steps; the card is moved by placeTour in editor.js. */
+#cursorTourFrame,#cursorTour{transition:opacity var(--normal) var(--ease),translate var(--normal) var(--ease),display var(--normal) allow-discrete}
+#cursorTourFrame{transition-property:opacity,left,top,width,height,display;transition-duration:var(--normal),var(--slow),var(--slow),var(--slow),var(--slow),var(--normal);
+  transition-timing-function:var(--ease)}
+#cursorTourFrame[hidden],#cursorTour[hidden]{opacity:0;pointer-events:none}
+#cursorTour[hidden]{translate:0 8px}
+@starting-style{
+  #cursorTourFrame,#cursorTour{opacity:0}
+  #cursorTour{translate:0 8px}
+}
