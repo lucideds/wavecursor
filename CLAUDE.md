@@ -36,6 +36,8 @@ dotnet test wavecursor.sln -c Release --no-build --filter "FullyQualifiedName~Up
 
 **Updates** (`Updater.cs`, opt-in, off by default): stable reads `releases/latest`, nightly reads the `nightly` pre-release (version from its `wavecursor-x.y.z.N.zip` name). Downloads must come from this repo's release URLs and match the published `.sha256`. Nightly versions (1.2.0.N) sort between releases.
 
+**Frame timing.** The helper's loop (`CursorSession.Run`) waits with `FrameTimer`, a high-resolution waitable timer; `WaitOne(10)` really takes a 15.6 ms system tick. `CursorTrail.Tick` returns the time to the next frame: the monitor's refresh interval (`MonitorRate`) while drawing, 8 or 16 ms when idle. Trail stamps are spaced by distance along the path (`Sample.along`, `along` in `drawTrail`), never per sample, or the refresh rate would change how dense the trail looks. `ButtonWatch.Poll` runs once per loop for both the click effect and shrinking: reading `GetAsyncKeyState` clears its "pressed since the last call" flag, so don't read the buttons anywhere else.
+
 ## Releases and CI
 
 `.github/workflows/build.yml`: every push/PR builds, tests and uploads the zip as an artifact (artifacts can't be downloaded without a GitHub login, so the updater never uses them). Pushes to `main` also replace the `nightly` pre-release (version = project `<Version>` + run number). A `v*` tag publishes a release with `wavecursor-<version>.zip` and `.sha256`. Before tagging, set `<Version>` in `src/WaveCursor/WaveCursor.csproj` to match. The app's single version source is that `<Version>`; `AppSettings.Version` is the settings file format, not the app version.

@@ -310,6 +310,7 @@ namespace WaveCursor
             Stopwatch clock = Stopwatch.StartNew();
             // The live shared handles of the pointers this session replaced; the trail shows only over these.
             IntPtr[] ours = pointers.Select(p => p.Shared).ToArray();
+            using (FrameTimer timer = new FrameTimer(changed))
             using (CursorTrail trail = new CursorTrail(owner, ours, size, texture))
             {
                 TrailTune tuned = tune;
@@ -323,30 +324,33 @@ namespace WaveCursor
                 Thread reader = new Thread(ReadCommands);
                 reader.IsBackground = true;
                 reader.Start();
+                ButtonWatch buttons = new ButtonWatch();
+                double due = 0;
                 while (!stop)
                 {
                     bool confirmed = keep;
-                    int remaining = confirmed ? Timeout.Infinite : 15000 - (int)clock.ElapsedMilliseconds;
+                    double began = clock.Elapsed.TotalMilliseconds;
+                    double remaining = confirmed ? double.PositiveInfinity : 15000 - began;
                     if (!confirmed && remaining <= 0) break;
                     if (tune != tuned)
                     {
                         tuned = tune;
                         trail.Tune(tuned);
                     }
-                    int delay = remaining;
+                    double interval = double.PositiveInfinity;
+                    if (!check && (tuned.Click != TrailTune.ClickOff || tuned.Shrink != TrailTune.ShrinkOff)) buttons.Poll(tuned.Buttons);
+                    else buttons.Reset();
                     if (!check && (enabled || tuned.Click != TrailTune.ClickOff))
-                    {
-                        int frame = trail.Tick(clock.ElapsedMilliseconds, enabled);
-                        delay = remaining == Timeout.Infinite ? frame : Math.Min(remaining, frame);
-                    }
+                        interval = trail.Tick((long)began, enabled, buttons.Pressed);
                     else trail.Suspend();
                     if (!check && tuned.Shrink != TrailTune.ShrinkOff)
                     {
-                        int frame = Shrink(pointers, ours, tuned, clock.ElapsedMilliseconds) ? 8 : 16;
-                        delay = delay == Timeout.Infinite ? frame : Math.Min(delay, frame);
+                        interval = Math.Min(interval, Shrink(pointers, ours, tuned, buttons.Down, (long)began) ? 8 : 16);
                     }
                     else ReleaseAll(pointers, ours);
-                    changed.WaitOne(delay);
+                    double wait = double.IsPositiveInfinity(interval) ? interval :
+                        FrameTimer.Next(ref due, began, clock.Elapsed.TotalMilliseconds, interval);
+                    timer.Wait(Math.Min(wait, remaining));
                 }
                 ReleaseAll(pointers, ours);
             }
@@ -374,9 +378,8 @@ namespace WaveCursor
         /// press (arrow to link) follows along, and every one is back to full size once the press has run out.
         /// True while it is still moving.
         /// </summary>
-        static bool Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, long now)
+        static bool Shrink(List<Pointer> pointers, IntPtr[] ours, TrailTune tuned, bool down, long now)
         {
-            bool down = CursorTrail.ButtonDown(tuned.Buttons);
             double dt = Math.Max(0, Math.Min(50, now - pressedAt)) / (double)ShrinkTime;
             pressedAt = now;
             pressing = Math.Max(0, Math.Min(1, pressing + (down ? dt : -dt)));

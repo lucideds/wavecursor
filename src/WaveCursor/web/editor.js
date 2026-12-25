@@ -369,11 +369,12 @@
       }
     }else{
       canvas.style.opacity=''
+      // Evenly spaced along the whole path (PaintStamps), so the refresh rate doesn't change how dense the trail is.
+      const spacing=Math.max(1,width*.12)
       for(const p of path){
         const dx=p.x-previous.x,dy=p.y-previous.y
-        const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/Math.max(1,width*.12)))
-        for(let j=1;j<=steps;j++){
-          const f=j/steps
+        for(let k=Math.floor(previous.along/spacing)+1;k*spacing<=p.along;k++){
+          const f=(k*spacing-previous.along)/(p.along-previous.along)
           const age=now-previous.at-(p.at-previous.at)*f
           const level=levelAt(age)
           if(level<=0)continue
@@ -416,10 +417,13 @@
       const p={x:sample.clientX,y:sample.clientY,at:now+sample.timeStamp-e.timeStamp}
       if(p.x<0||p.y<0||p.x>=innerWidth||p.y>=innerHeight)continue
       // Collapse excess input samples without losing the start of each curve.
-      if(path.length>1&&p.at-path.at(-2).at<3)path[path.length-1]=p
+      const collapse=path.length>1&&p.at-path.at(-2).at<3
+      const from=path.at(collapse?-2:-1)
+      p.along=from?from.along+Math.hypot(p.x-from.x,p.y-from.y):0
+      if(collapse)path[path.length-1]=p
       else path.push(p)
     }
-    if(path.length>128)path.splice(0,path.length-128)
+    if(path.length>256)path.splice(0,path.length-256) // 600 ms at one every 3 ms
     if(!frame)frame=requestAnimationFrame(drawTrail)
   }
   // The click effect, as the helper draws it (PaintRipples in CursorTrail): a ring, pulse, burst or double ring
@@ -450,7 +454,7 @@
     }
     ctx.globalAlpha=1
   }
-  // Which buttons count as a press, as the helper reads them (CursorTrail.ButtonDown). Browser buttons are already logical.
+  // Which buttons count as a press, as the helper reads them (ButtonWatch). Browser buttons are already logical.
   const counts=(s,button)=>button===0||(s.buttons!==1&&button===2)||(s.buttons===2&&button===1)
   function ripple(e,state,layer){
     const k=1/devicePixelRatio,dpr=devicePixelRatio

@@ -2,8 +2,8 @@
 //
 // Optional, non-activating Windows trail, hidden over the owner's own windows
 // (the settings window has its own preview). Only keep the last Life ms of motion
-// (145 by default). With a click effect on, poll whether a mouse button is down
-// (GetAsyncKeyState, no hook) and draw a short ring, pulse or burst there; nothing is recorded.
+// (145 by default). With a click effect on, draw a short ring, pulse or burst where
+// ButtonWatch saw a mouse button go down.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -36,8 +36,6 @@ sealed class CursorTrail : IDisposable {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
-    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window,IntPtr dst,ref Point point,ref Size size,
         IntPtr src,ref Point origin,int key,ref Blend blend,int flags);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -46,11 +44,14 @@ sealed class CursorTrail : IDisposable {
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr bitmap);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
 
-    struct Sample { public Point point; public long at; }
+    // along: how far the pointer had come (px) since the trail began.
+    struct Sample { public Point point; public long at; public double along; }
     readonly List<Sample> path = new List<Sample>();
     // Click effects: where a button went down, and when. Each lasts tune.ClickLength ms.
     readonly List<Sample> ripples = new List<Sample>();
-    bool buttonDown, overOwner;
+    bool overOwner;
+    readonly MonitorRate rate = new MonitorRate();
+    long lastActive; // when the pointer last moved or clicked
     readonly IntPtr[] ours; // the pointers this session replaced: the trail shows only while one is visible
     readonly uint owner;
     double width;
@@ -201,12 +202,13 @@ sealed class CursorTrail : IDisposable {
     }
     int Level(double age) { return (int)Math.Round(stamps.Length*(1-age/Life)); }
     void PaintStamps(long now,Point pos) {
+        // Evenly spaced along the whole path, not per sample: more samples a second must not make the trail denser.
+        double spacing = Math.Max(1,width*.12);
         Sample previous = path[0];
         foreach (Sample s in path) {
-            double dx=s.point.X-previous.point.X, dy=s.point.Y-previous.point.Y;
-            int steps = Math.Max(1,(int)Math.Ceiling(Math.Sqrt(dx*dx+dy*dy)/Math.Max(1,width*.12)));
-            for (int j=1;j<=steps;j++) {
-                double f=(double)j/steps, age=now-previous.at-(s.at-previous.at)*f;
+            double dx=s.point.X-previous.point.X, dy=s.point.Y-previous.point.Y, length=s.along-previous.along;
+            for (double k=Math.Floor(previous.along/spacing)+1;k*spacing<=s.along;k++) {
+                double f=(k*spacing-previous.along)/length, age=now-previous.at-(s.at-previous.at)*f;
                 int level=Level(age);
                 if (level<=0) continue;
                 Bitmap stamp=stamps[level-1];
@@ -295,15 +297,17 @@ sealed class CursorTrail : IDisposable {
         if (visible) { ShowWindow(window.Handle,0); visible=false; }
         if (surface != null && (surface.Width > Keep || surface.Height > Keep)) ClearSurface();
     }
-    /// <summary>One frame. Returns how long to wait before the next one (ms).</summary>
-    public int Tick(long now,bool trailOn) {
+    /// <summary>
+    /// One frame; <paramref name="pressed"/>: a button went down since the last one. Returns how long after this frame
+    /// the next one is due (ms): the monitor's own rate while something is drawn.
+    /// </summary>
+    public double Tick(long now,bool trailOn,bool pressed) {
         if (window != null) Application.DoEvents();
         bool clicks = tune.Click != TrailTune.ClickOff;
         CursorInfo info = new CursorInfo { size=Marshal.SizeOf(typeof(CursorInfo)) };
         if (!GetCursorInfo(ref info) || info.flags!=1 || Array.IndexOf(ours,info.cursor)<0) {
             Hide();
-            buttonDown = clicks && ButtonDown(tune.Buttons);
-            return clicks ? 20 : 25;
+            return 16;
         }
         while (path.Count>0 && now-path[0].at>=Life) path.RemoveAt(0);
         while (ripples.Count>0 && now-ripples[0].at>=tune.ClickLength) ripples.RemoveAt(0);
@@ -313,30 +317,31 @@ sealed class CursorTrail : IDisposable {
             overOwner = GetWindowThreadProcessId(WindowFromPoint(last),out pid)==0 || pid==owner;
             if (overOwner) {
                 Hide();
-                buttonDown = clicks && ButtonDown(tune.Buttons);
                 return 16;
             }
-            if (trailOn) path.Add(new Sample { point=last, at=now });
+            lastActive = now;
+            if (trailOn) path.Add(Next(last,now));
         }
-        if (clicks) {
-            bool down = ButtonDown(tune.Buttons);
-            if (down && !buttonDown && !overOwner) ripples.Add(new Sample { point=info.position, at=now });
-            buttonDown = down;
+        if (clicks && pressed && !overOwner) {
+            lastActive = now;
+            ripples.Add(new Sample { point=info.position, at=now });
         }
         if (!trailOn) path.Clear();
-        if (path.Count==0 && ripples.Count==0) { Hide(); return clicks ? 16 : 24; }
+        if (path.Count==0 && ripples.Count==0) {
+            // Look out for the next move closely for a while, so a trail starts where the pointer did.
+            Hide();
+            if (now-lastActive<2000) return 8;
+            rate.Forget();
+            return 16;
+        }
         Paint(now,true);
-        return 10;
+        return rate.Interval(info.position);
     }
-    /// <summary>
-    /// Whether a button that counts is down. GetAsyncKeyState reads the physical buttons, so with the buttons
-    /// swapped in Windows the primary one is the right-hand one.
-    /// </summary>
-    internal static bool ButtonDown(int buttons) {
-        int primary = GetSystemMetrics(23) != 0 ? 2 : 1; // SM_SWAPBUTTON
-        int state = buttons == TrailTune.ButtonsPrimary ? GetAsyncKeyState(primary) :
-            GetAsyncKeyState(1)|GetAsyncKeyState(2)|(buttons == TrailTune.ButtonsAll ? GetAsyncKeyState(4) : 0);
-        return (state & 0x8000) != 0;
+    Sample Next(Point point,long now) {
+        if (path.Count==0) return new Sample { point=point, at=now };
+        Sample s = path[path.Count-1];
+        double dx=point.X-s.point.X, dy=point.Y-s.point.Y;
+        return new Sample { point=point, at=now, along=s.along+Math.Sqrt(dx*dx+dy*dy) };
     }
     /// <summary>Changes the options live. Anything but the length needs new stamps.</summary>
     public void Tune(TrailTune next) {
@@ -349,10 +354,12 @@ sealed class CursorTrail : IDisposable {
     }
     // Exercise handles, alpha and drawing without showing a window or sampling the desktop.
     public void Verify() {
-        path.Add(new Sample { point=new Point(-74,1), at=0 });
-        path.Add(new Sample { point=new Point(80,30), at=32 });
+        path.Add(Next(new Point(-74,1),0));
+        path.Add(Next(new Point(80,30),32));
         Paint(32,false);
-        if (surface.GetPixel(0,0).A!=0 || (!UseTexture && surface.GetPixel(77+(int)Math.Ceiling(width/2)+1,16+(int)Math.Ceiling(width/2)).A==0))
+        // Halfway along, the line runs between two rows; the thinnest trail may land on either.
+        int midX = 77+(int)Math.Ceiling(width/2)+1, midY = 16+(int)Math.Ceiling(width/2);
+        if (surface.GetPixel(0,0).A!=0 || (!UseTexture && surface.GetPixel(midX,midY).A==0 && surface.GetPixel(midX,midY-1).A==0))
             throw new InvalidOperationException();
         Paint(144,false);
         // Every click effect, whatever the payload chose.
@@ -375,7 +382,6 @@ sealed class CursorTrail : IDisposable {
         for (int i=0;i<stamps.Length;i++) {
             if (stamps[i]!=null) { stamps[i].Dispose(); stamps[i]=null; }
         }
-        buttonDown = false;
         if (window.Handle!=IntPtr.Zero) window.DestroyHandle();
         window=null;
     }

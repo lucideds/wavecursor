@@ -34,6 +34,8 @@ Closing the window keeps the cursor on; the app stays in the tray. Right-click t
 - **Reset Windows pointers**
 - **Quit** (puts your pointers back)
 
+The trail is drawn at the refresh rate of the monitor the pointer is on. Very long trails on fast swipes may run slower, so drawing them never fills a processor core.
+
 The trail pauses while Windows battery saver or energy saver is on.
 
 ### osu!lazer skins
@@ -71,7 +73,7 @@ The app never changes your saved pointer scheme, so any of these restores it exa
 
 ## How it works
 
-`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. It never writes the registry and never installs input hooks. With a click effect or shrinking on, it checks whether a mouse button is down (`GetAsyncKeyState`) about 60 times a second; nothing is recorded. Shrinking steps the pointer on screen down through smaller copies with `SetSystemCursor` over a tenth of a second while the button is held, and back up when you let go. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
+`wavecursor.exe` runs in two roles. The UI process (tray and settings) builds the cursor images and starts a second copy as `wavecursor.exe --session`. That helper saves the current pointers, applies the new ones with `SetSystemCursor`, and draws the trail. It reads commands from a pipe; when the pipe closes for any reason, including the UI crashing, it puts the saved pointers back and exits. It never writes the registry and never installs input hooks. With a click effect or shrinking on, it checks the mouse buttons (`GetAsyncKeyState`) at least 60 times a second, and Windows also reports a click that fell between two checks; nothing is recorded. Shrinking steps the pointer on screen down through smaller copies with `SetSystemCursor` over a tenth of a second while the button is held, and back up when you let go. The shortcut uses `RegisterHotKey`. The only registry value the app writes is the optional `Run` entry for starting with Windows.
 
 | Command | Does |
 |---|---|
