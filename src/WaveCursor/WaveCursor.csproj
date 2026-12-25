@@ -10,7 +10,7 @@
     <RootNamespace>WaveCursor</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <Product>wave cursor</Product>
     <Copyright>Copyright (c) 2026 tohrumeow and contributors</Copyright>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
