@@ -232,6 +232,13 @@ namespace WaveCursor
             return payload;
         }
 
+        /// <summary>The gallery's picture of the cursor, with its look, as a PNG, or null if it can't be drawn.</summary>
+        public byte[] Thumbnail(int size)
+        {
+            try { using (CursorArt art = Art()) return CursorRenderer.ToPng(CursorRenderer.Render(art, size, Look())); }
+            catch { return null; }
+        }
+
         /// <summary>Puts the click point at the centre of what the cursor draws (see CursorRenderer.VisualCentre).</summary>
         public void Centre()
         {
@@ -294,7 +301,7 @@ namespace WaveCursor
             using (BitmapArt image = BitmapArt.FromPng(skin.Base.Png))
             using (BitmapArt middle = skin.Middle == null ? null : BitmapArt.FromPng(skin.Middle.Png))
             {
-                double ratio = skin.Middle == null ? 1 : (double)skin.Base.Scale / skin.Middle.Scale;
+                double ratio = skin.MiddleRatio;
                 Pixels pixels = CursorRenderer.Render(image, 128, middle, ratio);
                 // Validate at the smallest selectable size too.
                 CursorRenderer.Render(image, 16, middle, ratio);

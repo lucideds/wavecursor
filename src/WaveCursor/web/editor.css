@@ -91,13 +91,28 @@ dialog[open]{animation:waveFade .17s ease-out}
 .waveTrail{z-index:199}
 #cursorEditor label{margin:18px 0}
 #cursorEditor select{font-size:13px}
-#cursorSkins{width:100%;text-overflow:ellipsis}
+/* A searchable grid of cursors: installed skins and saved cursors (gallery() in editor.js). */
+.gallery{display:grid;grid-template-columns:repeat(5,1fr);align-content:start;gap:4px;height:178px;padding:4px;overflow:hidden auto;
+  border-radius:7px;outline:1px solid var(--line);background:#121215}
+.gallery button{display:block;width:100%;min-width:0;height:78px;padding:5px 4px 0;font-size:11px;font-weight:560;content-visibility:auto;contain-intrinsic-size:auto 78px}
+.gallery button:active{transform:none}
+.gallery button[aria-selected=true]{background:#ff80ab26;color:white;box-shadow:inset 0 0 0 1px var(--pink)}
+.gallery img{display:block;width:48px;height:48px;margin:0 auto 3px;pointer-events:none}
+.gallery img:not([src]),.gallery .broken img{visibility:hidden}
+.gallery .broken{opacity:.45}
+.gallery span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:16px}
+#cursorEditor .gallery p{grid-column:1/-1;margin:0;padding:52px 24px;text-align:center}
+.galleryBar{gap:8px;margin-bottom:8px}
+.galleryBar input,.cursorPanel input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
+.galleryBar input::placeholder{color:var(--muted)}
+.galleryBar button{flex:none;padding:0 10px;font-size:13px}
+#cursorSavedView .gallery{height:260px;margin-bottom:12px}
 #cursorEditor input[type=range]{margin-left:auto;width:52%}
 #cursorEditor label output{color:var(--pink);min-width:100px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 #cursorError{color:var(--pink)}
 #cursorEditor #cursorStartupRow{margin:18px 0 0}
 #cursorEditor #cursorStartupApplyRow,#cursorEditor #cursorStartupRandomRow{margin:12px 0 0}
-.cursorShortcut > span{width:118px;flex:none}
+.cursorShortcut > span{width:128px;flex:none;white-space:nowrap}
 #cursorEditor #cursorStartupHint{margin:4px 0 0}
 #cursorEditor label:has(input:disabled){color:var(--muted)}
 #cursorEditor input[type=checkbox]:disabled{opacity:.45;cursor:var(--arrow)}
@@ -128,10 +143,8 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor .cursorPanel label output{min-width:0}
 .cursorPanel h3{font-size:13px;font-weight:700;margin:20px 0 10px;color:#f7f6f7}
 .cursorPanel .cursorRow + .cursorRow{margin-top:8px}
-.cursorPanel input[type=text]{flex:1;min-width:0;height:34px;border-radius:6px;padding:0 10px;background:var(--base);border:1px solid #ffffff15;font-size:13px;color:#f7f6f7}
 .cursorPanel input[type=text]::placeholder{color:var(--muted)}
 #cursorHotkey,#cursorNextHotkey{cursor:var(--aim);font-variant-numeric:tabular-nums}
-#cursorSaved{flex:1;min-width:0;text-overflow:ellipsis}
 .cursorPanel .cursorRow > button:not(.pink){flex:none;padding:0 10px}
 #cursorEditor .cursorPanel .cursorFiles > button{flex:1}
 #cursorEditor #cursorSavedHint{overflow-wrap:anywhere}

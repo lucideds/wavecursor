@@ -38,7 +38,13 @@ namespace WaveCursor
         readonly TrayApp app;
         readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Theme.Panel };
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
+        // The lists as the page has them. Its messages and picture addresses carry the list's number, so an index from
+        // before a list changed is never looked up in the new one. Numbers start at the time: no address is used twice.
         List<SkinEntry> entries = new List<SkinEntry>();
+        List<CursorShape> savedShapes = new List<CursorShape>();
+        long listed = DateTime.UtcNow.Ticks / 10000, skinList, savedList;
+        /// <summary>Pictures drawn at a time, so a fast scroll through many skins leaves the processor some room.</summary>
+        readonly System.Threading.SemaphoreSlim drawing = new System.Threading.SemaphoreSlim(3);
         int cssHeight = 640;
         bool ready;
 
@@ -159,6 +165,7 @@ namespace WaveCursor
         void Serve(object sender, CoreWebView2WebResourceRequestedEventArgs e)
         {
             string path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            if (path.StartsWith("thumb/", StringComparison.Ordinal)) { ServeThumbnail(path, e); return; }
             Stream stream = path.Length == 0 || path.Contains("..") ? null :
                 Assembly.GetExecutingAssembly().GetManifestResourceStream("web/" + path);
             string type;
@@ -170,6 +177,50 @@ namespace WaveCursor
             }
             e.Response = web.CoreWebView2.Environment.CreateWebResourceResponse(stream, 200, "OK",
                 "Content-Type: " + type + "\r\nCache-Control: no-store");
+        }
+
+        const int ThumbnailSize = 96; // shown at 48 CSS px, so sharp up to 200 % scaling
+
+        /// <summary>thumb/skin/(list)/(index) or thumb/saved/(list)/(index), drawn off the UI thread.</summary>
+        async void ServeThumbnail(string path, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            CoreWebView2Environment environment = web.CoreWebView2.Environment;
+            Func<byte[]> draw = ThumbnailSource(path, skinList, entries, savedList, savedShapes);
+            if (draw == null) { e.Response = environment.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
+            try
+            {
+                using (e.GetDeferral())
+                {
+                    byte[] png = null;
+                    await drawing.WaitAsync();
+                    try { png = await System.Threading.Tasks.Task.Run(draw); }
+                    finally { drawing.Release(); }
+                    if (IsDisposed) return;
+                    e.Response = png == null ? environment.CreateWebResourceResponse(null, 404, "Not Found", "") :
+                        environment.CreateWebResourceResponse(new MemoryStream(png), 200, "OK", "Content-Type: image/png\r\nCache-Control: no-store");
+                }
+            }
+            catch (Exception) { } // the window closed meanwhile, and WebView2 with it
+        }
+
+        /// <summary>What draws the picture at <paramref name="path"/>, or null if there is none.</summary>
+        internal static Func<byte[]> ThumbnailSource(string path, long skinList, List<SkinEntry> skins, long savedList, List<CursorShape> saved)
+        {
+            string[] parts = path.Split('/');
+            long list;
+            int index;
+            if (parts.Length != 4 || !long.TryParse(parts[2], out list) || !int.TryParse(parts[3], out index) || index < 0) return null;
+            if (parts[1] == "skin" && list == skinList && index < skins.Count)
+            {
+                string file = skins[index].CursorPath;
+                return () => SkinCatalogue.Thumbnail(file, ThumbnailSize);
+            }
+            if (parts[1] == "saved" && list == savedList && index < saved.Count)
+            {
+                CursorShape shape = saved[index];
+                return () => shape.Thumbnail(ThumbnailSize);
+            }
+            return null;
         }
 
         // ------------------------------------------------------------ messages
@@ -216,7 +267,7 @@ namespace WaveCursor
                 case "change": Change(m); break;
                 case "pick":
                     int index = Number(m, "index", -1);
-                    if (index >= 0 && index < entries.Count) Choose(entries[index].CursorPath);
+                    if (Listed(m, skinList) && index >= 0 && index < entries.Count) Choose(entries[index].CursorPath);
                     break;
                 case "open": OpenFile(); break;
                 case "drop":
@@ -237,10 +288,10 @@ namespace WaveCursor
                     break;
                 case "load":
                     int load = Number(m, "index", -1);
-                    if (load >= 0 && load < app.Settings.Saved.Count) SetDraft(app.Settings.Saved[load].Cursor.Clone());
+                    if (Listed(m, savedList) && load >= 0 && load < app.Settings.Saved.Count) SetDraft(app.Settings.Saved[load].Cursor.Clone());
                     break;
-                case "delete": app.DeleteSaved(Number(m, "index", -1)); break;
-                case "export": Export(Number(m, "index", -1)); break;
+                case "delete": if (Listed(m, savedList)) app.DeleteSaved(Number(m, "index", -1)); break;
+                case "export": if (Listed(m, savedList)) Export(Number(m, "index", -1)); break;
                 case "import": Import(); break;
                 case "hotkey":
                     SendHotkey(app.SetHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
@@ -268,6 +319,13 @@ namespace WaveCursor
                     if (error != null) SendStartup(error);
                     break;
             }
+        }
+
+        /// <summary>The message's index is from the list the app has now.</summary>
+        static bool Listed(Dictionary<string, object> m, long list)
+        {
+            object v;
+            try { return m.TryGetValue("list", out v) && Convert.ToInt64(v) == list; } catch { return false; }
         }
 
         static int Number(Dictionary<string, object> m, string key, int fallback)
@@ -390,7 +448,9 @@ namespace WaveCursor
 
         void SendSaved()
         {
-            Post("saved", new Dictionary<string, object> { { "names", app.Settings.Saved.Select(c => c.Name).ToArray() } });
+            savedList = ++listed;
+            savedShapes = app.Settings.Saved.Select(c => c.Cursor).ToList();
+            Post("saved", new Dictionary<string, object> { { "names", app.Settings.Saved.Select(c => c.Name).ToArray() }, { "list", savedList } });
         }
 
         void SavedError(string text) { Post("savedError", new Dictionary<string, object> { { "text", text } }); }
@@ -452,12 +512,25 @@ namespace WaveCursor
 
         // ------------------------------------------------------------ skins
 
+        long newestSearch;
+
         IEnumerable<string> Roots() { return app.Settings.StableRoots.Concat(SkinCatalogue.DefaultStableRoots()); }
 
-        void ListSkins()
+        /// <summary>Looks for skins off the UI thread: a large Skins folder on a slow disk takes a while.</summary>
+        async void ListSkins()
         {
-            entries = SkinCatalogue.Installed(Roots());
-            Post("skins", new Dictionary<string, object> { { "skins", entries.Select(s => s.Label).ToArray() } });
+            string[] roots = app.Settings.StableRoots.ToArray();
+            long list = ++listed;
+            newestSearch = list;
+            List<SkinEntry> found = await System.Threading.Tasks.Task.Run(() =>
+            {
+                try { return SkinCatalogue.Installed(roots.Concat(SkinCatalogue.DefaultStableRoots())); }
+                catch (Exception) { return new List<SkinEntry>(); } // a folder name Windows doesn't take
+            });
+            if (IsDisposed || list != newestSearch) return; // closed, or a folder was added meanwhile
+            entries = found;
+            skinList = list;
+            Post("skins", new Dictionary<string, object> { { "skins", entries.Select(s => s.Name).ToArray() }, { "list", list } });
         }
 
         void Choose(string file)

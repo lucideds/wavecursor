@@ -23,9 +23,11 @@
       <button id="cursorImport" data-icon="folder">Choose cursor</button>
     </div>
     <p id="cursorIntro">Choose an osu!stable skin, open an .osk file or load a PNG. You can also drop one on this window.</p>
-    <select id="cursorSkins" aria-label="Installed osu! skins">
-      <option value="">Installed osu! skins</option>
-    </select>
+    <div class="cursorRow galleryBar">
+      <input type="text" id="cursorSkinSearch" placeholder="Search installed skins" aria-label="Search installed skins" spellcheck="false">
+      <button id="cursorFolder" title="Choose an osu! folder to list its skins too">Add osu! folder…</button>
+    </div>
+    <div class="gallery" id="cursorSkins" role="listbox" aria-label="Installed osu! skins"></div>
   </div>
   <div class="cursorStage">
     <button id="cursorPoint" title="Click the image to set the click point">
@@ -147,11 +149,12 @@
 
   <!-- Saved cursors: the current cursor can be saved under a name and loaded again later. -->
   <div id="cursorSavedView" class="cursorPanel" hidden>
-      <div class="cursorRow">
-        <select id="cursorSaved" aria-label="Saved cursors"></select>
-        <button id="cursorLoad">Load</button>
+      <div class="cursorRow galleryBar">
+        <input type="text" id="cursorSavedSearch" placeholder="Search saved cursors" aria-label="Search saved cursors" spellcheck="false">
+        <button id="cursorLoad" title="Load the selected cursor (or double-click it)">Load</button>
         <button id="cursorDelete">Delete</button>
       </div>
+      <div class="gallery" id="cursorSaved" role="listbox" aria-label="Saved cursors"></div>
       <div class="cursorRow">
         <input type="text" id="cursorSaveName" maxlength="60" placeholder="Name this cursor" aria-label="Name for the saved cursor" spellcheck="false">
         <button class="pink" id="cursorSave">Save</button>

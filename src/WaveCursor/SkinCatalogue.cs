@@ -24,6 +24,8 @@ namespace WaveCursor
         public bool Centered;
         /// <summary>CursorRotate and CursorExpand. Like osu!, a skin that doesn't say has both; a single image has neither.</summary>
         public bool Rotate, Expand;
+        /// <summary>How much larger the middle is drawn than the base, when only one of them is @2x.</summary>
+        public double MiddleRatio { get { return Middle == null ? 1 : (double)Base.Scale / Middle.Scale; } }
     }
 
     internal sealed class SkinEntry
@@ -129,8 +131,22 @@ namespace WaveCursor
 
         // ---------------------------------------------------------------- reading
 
+        /// <summary>The gallery's picture of an installed skin's cursor as a PNG, or null for one that can't be used.</summary>
+        public static byte[] Thumbnail(string file, int size)
+        {
+            try
+            {
+                SkinData skin = Read(file, false);
+                using (BitmapArt image = BitmapArt.FromPng(skin.Base.Png))
+                using (BitmapArt middle = skin.Middle == null ? null : BitmapArt.FromPng(skin.Middle.Png))
+                    return CursorRenderer.ToPng(CursorRenderer.Render(image, size, middle, skin.MiddleRatio));
+            }
+            catch { return null; }
+        }
+
         /// <summary>Reads a .png (with skin siblings when it is cursor[@2x].png) or a .osk archive.</summary>
-        public static SkinData Read(string file)
+        /// <param name="trail">False skips the trail image.</param>
+        public static SkinData Read(string file, bool trail = true)
         {
             string name = Path.GetFileName(file);
             if (file.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
@@ -146,7 +162,7 @@ namespace WaveCursor
                 {
                     string path = Path.Combine(folder, key);
                     return File.Exists(path) ? ReadLocal(path, max) : null;
-                }, first);
+                }, first, trail);
             }
             if (!file.EndsWith(".osk", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("type");
             RequireRegularFile(file, MaxOsk);
@@ -173,10 +189,10 @@ namespace WaveCursor
             {
                 ZipArchiveEntry entry;
                 return files.TryGetValue(folder + key, out entry) ? ReadBounded(entry, max) : null;
-            }, null);
+            }, null, true);
         }
 
-        static SkinData Parts(string name, Func<string, int, byte[]> read, SkinPart cursor)
+        static SkinData Parts(string name, Func<string, int, byte[]> read, SkinPart cursor, bool trail)
         {
             Func<string, SkinPart> part = key =>
             {
@@ -199,7 +215,7 @@ namespace WaveCursor
                 Name = name,
                 Base = baseImage,
                 Middle = part("cursormiddle"),
-                Trail = part("cursortrail"),
+                Trail = trail ? part("cursortrail") : null,
                 Centered = !Corner.IsMatch(options),
                 Rotate = !Still.IsMatch(options),
                 Expand = !Fixed.IsMatch(options),

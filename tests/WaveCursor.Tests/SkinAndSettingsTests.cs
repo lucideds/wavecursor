@@ -138,6 +138,23 @@ namespace WaveCursor.Tests
         }
 
         [Fact]
+        public void GalleryPicturesComeOnlyFromTheListOnThePage()
+        {
+            string good = Path.Combine(temp, "cursor.png"), bad = Path.Combine(temp, "bad.png");
+            File.WriteAllBytes(good, Small);
+            File.WriteAllText(bad, "not a png");
+            var skins = new[] { new SkinEntry { Name = "a", CursorPath = good }, new SkinEntry { Name = "b", CursorPath = bad } }.ToList();
+            var saved = new[] { CursorShape.Default() }.ToList();
+            Func<string, Func<byte[]>> at = path => WebSettingsForm.ThumbnailSource(path, 7, skins, 8, saved);
+            Assert.Equal(96, TestImages.Width(at("thumb/skin/7/0")()));
+            Assert.Null(at("thumb/skin/7/1")()); // can't be read: the page shows a dimmed tile
+            Assert.Equal(96, TestImages.Width(at("thumb/saved/8/0")()));
+            foreach (string path in new[] { "thumb/skin/6/0", "thumb/skin/8/0", "thumb/skin/7/2", "thumb/skin/7/-1", "thumb/saved/7/0", "thumb/saved/8/1",
+                "thumb/skin/7", "thumb/skin/7/0/x", "thumb/other/7/0", "thumb/skin/x/y" })
+                Assert.Null(at(path));
+        }
+
+        [Fact]
         public void FromSkinBuilds128ImageAnd64Tail()
         {
             var skin = new SkinData { Name = "s", Base = new SkinPart { Png = Big, Scale = 2 }, Trail = new SkinPart { Png = Small, Scale = 1 }, Centered = false };

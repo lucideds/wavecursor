@@ -556,7 +556,6 @@
   // ------------------------------------------------------------ editor
   const editor=byId('cursorEditor')
   editor.append(ghost)
-  const skins=byId('cursorSkins')
   const point=byId('cursorPoint'),target=point.querySelector('i'),pointImg=point.querySelector('img')
   const error=byId('cursorError'),open=byId('cursorImport')
   const test=byId('cursorTest'),keep=byId('cursorKeep'),restore=byId('cursorRestore')
@@ -686,8 +685,10 @@
     if(id!==revision)return
     // Validate the final image even at the smallest selectable size.
     render(img,16,null,lookOf(state))
+    const renamed=!draft||draft.name!==state.name
     draft=state
     bitmap=img
+    if(renamed)skins.show(draft.name)
     error.hidden=true
     clearTrail()
     drawEditor()
@@ -727,20 +728,106 @@
     state.hidden=!state.textContent
     syncActions()
   }
-  function listSkins(names){
-    skins.length=1
-    names.forEach((name,index)=>skins.add(new Option(name,String(index))))
-    skins.add(new Option('Add osu! folder…','folder'))
-    skins.value=''
+  // A searchable grid of cursors. A picture is asked for when its tile scrolls into view (thumb/… in WebSettingsForm),
+  // so a long list costs nothing until it is looked at. One tile is in the tab order; the arrow keys move between them.
+  function gallery(id,kind,{empty,pick,open}){
+    const box=byId(id),search=byId(id==='cursorSkins'?'cursorSkinSearch':'cursorSavedSearch')
+    const note=document.createElement('p')
+    let tiles=[],list=0,current=null
+    const seen=new IntersectionObserver(entries=>{
+      for(const e of entries)if(e.isIntersecting){
+        seen.unobserve(e.target)
+        const img=e.target.firstChild
+        img.onerror=()=>{e.target.classList.add('broken');e.target.title+=' (can’t be read)'}
+        img.src='thumb/'+kind+'/'+list+'/'+e.target.dataset.index
+      }
+    },{root:box,rootMargin:'90px'})
+    const shown=()=>tiles.filter(t=>!t.hidden)
+    function select(tile){
+      if(current)current.setAttribute('aria-selected',false)
+      current=tile||null
+      if(current)current.setAttribute('aria-selected',true)
+      tabStop()
+    }
+    function tabStop(){
+      const visible=shown(),stop=visible.includes(current)?current:visible[0]
+      for(const t of tiles)t.tabIndex=t===stop?0:-1
+    }
+    function filter(){
+      const words=search.value.toLowerCase().split(/\s+/).filter(Boolean)
+      for(const t of tiles)t.hidden=!words.every(w=>t.dataset.name.includes(w))
+      const any=shown().length>0
+      note.hidden=any
+      note.textContent=tiles.length?'Nothing matches “'+search.value.trim()+'”.':empty
+      tabStop()
+    }
+    search.oninput=()=>{filter();box.scrollTop=0}
+    search.onkeydown=e=>{
+      if(e.key==='Escape'&&search.value){search.value='';filter();e.stopPropagation()}
+      else if(e.key==='ArrowDown'&&shown().length){e.preventDefault();shown().find(t=>t.tabIndex===0).focus()}
+    }
+    box.onkeydown=e=>{
+      const visible=shown(),at=visible.indexOf(document.activeElement)
+      if(at<0)return
+      const columns=getComputedStyle(box).gridTemplateColumns.split(' ').length
+      const to={ArrowLeft:at-1,ArrowRight:at+1,ArrowUp:at-columns,ArrowDown:at+columns,Home:0,End:visible.length-1}[e.key]
+      if(to===undefined)return
+      e.preventDefault()
+      const next=visible[Math.max(0,Math.min(visible.length-1,to))]
+      for(const t of tiles)t.tabIndex=t===next?0:-1
+      next.focus()
+    }
+    return {
+      fill(names,number){
+        seen.disconnect()
+        const keep=current&&current.dataset.name
+        list=number
+        current=null
+        tiles=names.map((name,index)=>{
+          const tile=document.createElement('button'),img=document.createElement('img'),label=document.createElement('span')
+          tile.setAttribute('role','option')
+          tile.setAttribute('aria-selected',false)
+          tile.dataset.index=index
+          tile.dataset.name=name.toLowerCase()
+          tile.title=label.textContent=name
+          img.alt=''
+          img.draggable=false
+          tile.append(img,label)
+          tile.onclick=()=>{select(tile);pick(index)}
+          tile.ondblclick=()=>open&&open(index)
+          return tile
+        })
+        box.replaceChildren(...tiles,note)
+        select(tiles.find(t=>t.dataset.name===keep))
+        filter()
+        for(const t of tiles)seen.observe(t)
+      },
+      /** Selects by index or name, scrolling only the grid; nothing if there is no such tile. */
+      show(which){
+        const tile=typeof which==='number'?tiles[which]:tiles.find(t=>t.title===which)
+        select(tile)
+        if(!tile||tile.hidden||!box.offsetHeight)return
+        const top=tile.offsetTop-box.offsetTop
+        if(top<box.scrollTop||top+tile.offsetHeight>box.scrollTop+box.clientHeight)box.scrollTop=top-box.clientHeight/2+tile.offsetHeight/2
+      },
+      get index(){return current?Number(current.dataset.index):-1},
+      get list(){return list},
+    }
   }
-  function listSaved(names){
-    const saved=byId('cursorSaved'),keepValue=saved.value
-    saved.length=0
-    if(!names.length)saved.add(new Option('No saved cursors yet',''))
-    names.forEach((name,index)=>saved.add(new Option(name,String(index))))
-    if(keepValue&&Number(keepValue)<names.length)saved.value=keepValue
-    saved.disabled=byId('cursorLoad').disabled=byId('cursorDelete').disabled=byId('cursorExportFile').disabled=!names.length
+  const skins=gallery('cursorSkins','skin',{
+    empty:'No osu! skins found. Add your osu! folder, or open an .osk or .png with Choose cursor.',
+    pick:index=>send('pick',{index,list:skins.list})})
+  const saved=gallery('cursorSaved','saved',{
+    empty:'No saved cursors yet. Name the current one below to save it.',
+    pick:()=>savedPicked(),
+    open:index=>send('load',{index,list:saved.list})})
+  function savedPicked(){
     armDelete(false)
+    byId('cursorLoad').disabled=byId('cursorDelete').disabled=byId('cursorExportFile').disabled=saved.index<0
+  }
+  function listSaved(m){
+    saved.fill(m.names,m.list)
+    savedPicked()
     const hint=byId('cursorSavedHint')
     hint.textContent='Saved cursors are also in the tray menu.'
     hint.classList.remove('error')
@@ -751,8 +838,8 @@
     hint.classList.add('error')
   }
   function savedNote(m){
-    const saved=byId('cursorSaved'),hint=byId('cursorSavedHint')
-    if(m.index>=0&&m.index<saved.length){saved.value=String(m.index);armDelete(false)}
+    const hint=byId('cursorSavedHint')
+    if(m.index>=0){saved.show(m.index);savedPicked()}
     hint.textContent=m.text
     hint.classList.remove('error')
   }
@@ -767,12 +854,12 @@
   if(host)host.addEventListener('message',e=>{
     const m=e.data
     if(m.type==='draft')change(m.draft).catch(()=>showError('Could not load cursor. Choose a skin with cursor.png or a visible PNG up to 1024 × 1024 and 2 MB.'))
-    else if(m.type==='skins')listSkins(m.skins)
+    else if(m.type==='skins'){skins.fill(m.skins,m.list);if(draft)skins.show(draft.name)}
     else if(m.type==='status')update(m.state,m.text)
-    else if(m.type==='error')showError(m.text)
+    else if(m.type==='error'){showError(m.text);if(draft)skins.show(draft.name)}
     else if(m.type==='trail'&&draft){draft.trail=m.on;clearTrail();drawEditor()}
     else if(m.type==='startup')showStartup(m)
-    else if(m.type==='saved')listSaved(m.names)
+    else if(m.type==='saved')listSaved(m)
     else if(m.type==='savedError')savedError(m.text)
     else if(m.type==='savedNote')savedNote(m)
     else if(m.type==='hotkey')showHotkey('cursorHotkey',m)
@@ -814,12 +901,7 @@
     hintDrop(false)
     dropFile([...e.dataTransfer.files])
   })
-  skins.onchange=()=>{
-    const value=skins.value
-    skins.value=''
-    if(value==='folder')send('folder')
-    else if(value!=='')send('pick',{index:Number(value)})
-  }
+  byId('cursorFolder').onclick=()=>send('folder')
   // A changed look is drawn again and checked: one that leaves the cursor nearly invisible is undone.
   function set(key,value){
     if(!draft)return
@@ -967,7 +1049,7 @@
     byId('cursorSavedButton').setAttribute('aria-pressed',view==='saved')
     byId('cursorCustomise').setAttribute('aria-pressed',view==='custom')
     syncActions()
-    ;({custom:document.querySelector('[role=tab][aria-selected=true]'),saved:byId('cursorSaved'),settings:byId('cursorPointers')}[view]||byId('cursorCustomise')).focus()
+    ;({custom:document.querySelector('[role=tab][aria-selected=true]'),saved:byId('cursorSavedSearch'),settings:byId('cursorPointers')}[view]||byId('cursorCustomise')).focus()
     scrollTo(0,0)  // the page scrolls when the screen is too short for it
   }
   function back(){show(onTop(view)?returnTo:'main')}
@@ -997,7 +1079,7 @@
   showTab(tabs[0])
 
   // Saved cursors
-  const savedSelect=byId('cursorSaved'),deleteButton=byId('cursorDelete')
+  const deleteButton=byId('cursorDelete')
   let deleteArmed=0
   function armDelete(on){
     clearTimeout(deleteArmed)
@@ -1005,15 +1087,14 @@
     deleteButton.textContent=on?'Delete?':'Delete'
     deleteButton.classList.toggle('pink',on)
   }
-  byId('cursorLoad').onclick=()=>{if(savedSelect.value!=='')send('load',{index:Number(savedSelect.value)})}
+  const sendSaved=type=>{if(saved.index>=0)send(type,{index:saved.index,list:saved.list})}
+  byId('cursorLoad').onclick=()=>sendSaved('load')
   deleteButton.onclick=()=>{
-    if(savedSelect.value==='')return
     if(!deleteArmed)return armDelete(true)
     armDelete(false)
-    send('delete',{index:Number(savedSelect.value)})
+    sendSaved('delete')
   }
-  savedSelect.onchange=()=>armDelete(false)
-  byId('cursorExportFile').onclick=()=>{if(savedSelect.value!=='')send('export',{index:Number(savedSelect.value)})}
+  byId('cursorExportFile').onclick=()=>sendSaved('export')
   byId('cursorImportFile').onclick=()=>send('import')
   const saveName=byId('cursorSaveName')
   function save(){
@@ -1070,7 +1151,7 @@
 
   // A frameless window: drag it by any empty part of the panel; Esc goes back, or closes it like the dialog.
   editor.addEventListener('mousedown',e=>{
-    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,output,p,b,h3'))send('drag')
+    if(e.button===0&&!e.target.closest('button,select,input,label,#cursorTry,.gallery,output,p,b,h3'))send('drag')
   })
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return
