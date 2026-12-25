@@ -21,7 +21,7 @@ It's the system-cursor feature of osu!wave, split out on its own with no music p
 ## Using it
 
 1. Run `wavecursor.exe`. The settings window opens and an icon appears in the tray.
-2. Pick a skin from the list, or use **Open…** for a `.osk` or `.png`. Use **Add folder…** if osu! isn't in `%LOCALAPPDATA%\osu!`.
+2. Pick a skin from the list, or use **Choose cursor** for a `.osk` or `.png`, or drop one on the window. Use **Add folder…** if osu! isn't in `%LOCALAPPDATA%\osu!`.
 3. Set the size and hotspot. Hover over the box under the preview to try the cursor there.
 4. Click **Apply**, then **Keep** before its 15-second countdown runs out. **Revert** puts your Windows pointers back; **Done** closes the window and leaves the cursor on.
 

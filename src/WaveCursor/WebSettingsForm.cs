@@ -218,6 +218,11 @@ namespace WaveCursor
                     if (index >= 0 && index < entries.Count) Choose(entries[index].CursorPath);
                     break;
                 case "open": OpenFile(); break;
+                case "drop":
+                    // The path comes from WebView2, not from the page's text; Choose checks the file like any other.
+                    CoreWebView2File dropped = e.AdditionalObjects == null ? null : e.AdditionalObjects.OfType<CoreWebView2File>().FirstOrDefault();
+                    Choose(dropped == null ? null : dropped.Path);
+                    break;
                 case "folder": AddFolder(); break;
                 case "reset": SetDraft(CursorShape.Default()); break;
                 case "test": app.Test(Draft); break;

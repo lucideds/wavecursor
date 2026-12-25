@@ -51,6 +51,10 @@ dialog[open]{animation:waveFade .17s ease-out}
 #cursorEditor input:checked{background:var(--pink)}
 #cursorEditor input:checked:before{transform:translateX(16px);background:#20161c}
 
+/* A skin or image dragged over the window (see dropFile in editor.js). */
+#cursorEditor.dropping:after{content:'Drop to use this cursor';position:fixed;inset:8px;z-index:300;display:grid;place-items:center;
+  border:2px dashed var(--pink);border-radius:8px;background:#1b1b1ee6;color:var(--pink);font-weight:650;pointer-events:none}
+
 /* src/cursor.css */
 .waveTrail,.wavePress{position:fixed;inset:0 auto auto 0;z-index:200;pointer-events:none;width:0;height:0}
 .waveTrail canvas{position:absolute;pointer-events:none}

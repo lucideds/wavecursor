@@ -73,7 +73,7 @@ namespace WaveCursor
             DoubleBuffered = true;
             KeyPreview = true;
 
-            intro.Text = "Choose an osu!stable skin, open a .osk, or load a PNG." +
+            intro.Text = "Choose an osu!stable skin, open a .osk, or load a PNG. You can also drop one here." +
                          (SkinCatalogue.LazerDetected() ? "\n" + LazerHint : "");
             anchor.Items.Add(new Select.Item { Text = "Centre" });
             anchor.Items.Add(new Select.Item { Text = "Top-left corner" });
@@ -85,6 +85,9 @@ namespace WaveCursor
 
             skins.Picked += (s, e) => SkinPicked();
             open.Click += (s, e) => OpenFile();
+            AllowDrop = true;
+            DragEnter += (s, e) => { if (Dropped(e) != null) e.Effect = DragDropEffects.Copy; };
+            DragDrop += (s, e) => { string file = Dropped(e); if (file != null) Choose(file); };
             size.ValueChanged += (s, e) => { if (!loading) { Draft.Size = size.Value; Changed(); } };
             anchor.Picked += (s, e) => AnchorPicked();
             trail.CheckedChanged += (s, e) =>
@@ -260,6 +263,14 @@ namespace WaveCursor
                 if (skinsDir != null) dialog.InitialDirectory = skinsDir;
                 if (dialog.ShowDialog(this) == DialogResult.OK) Choose(dialog.FileName);
             }
+        }
+
+        /// <summary>The one .osk or .png being dragged, or null.</summary>
+        static string Dropped(DragEventArgs e)
+        {
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length != 1) return null;
+            return files[0].EndsWith(".osk", StringComparison.OrdinalIgnoreCase) || files[0].EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? files[0] : null;
         }
 
         void AddFolder()

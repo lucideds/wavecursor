@@ -743,6 +743,37 @@
   })
 
   open.onclick=()=>send('open')
+  // Drop a .osk or .png anywhere on the window: the app gets the file itself, so it can read the skin around a
+  // cursor.png, and checks it like one from Choose cursor.
+  const hasFiles=e=>!!e.dataTransfer&&e.dataTransfer.types.includes('Files')
+  function dropFile(files){
+    if(files.length!==1||!/\.(osk|png)$/i.test(files[0].name))return showError('Drop one .osk or .png file.')
+    if(!host||!host.postMessageWithAdditionalObjects)return showError('Dropping files needs a newer WebView2. Use Choose cursor instead.')
+    error.hidden=true
+    if(view==='settings')show('main')  // the only screen without the preview
+    host.postMessageWithAdditionalObjects({type:'drop'},[files[0]])
+  }
+  // dragover repeats while a file is over the window. A cancelled drag (Esc) may send no dragleave, so the hint also
+  // goes when they stop.
+  let dropHint=0
+  function hintDrop(on){
+    clearTimeout(dropHint)
+    editor.classList.toggle('dropping',on)
+    if(on)dropHint=setTimeout(()=>hintDrop(false),700)
+  }
+  document.addEventListener('dragover',e=>{
+    if(!hasFiles(e))return
+    e.preventDefault()
+    e.dataTransfer.dropEffect='copy'
+    hintDrop(true)
+  })
+  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)hintDrop(false)})
+  document.addEventListener('drop',e=>{
+    if(!hasFiles(e))return
+    e.preventDefault()
+    hintDrop(false)
+    dropFile([...e.dataTransfer.files])
+  })
   skins.onchange=()=>{
     const value=skins.value
     skins.value=''
