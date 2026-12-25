@@ -201,6 +201,7 @@ namespace WaveCursor
                     SendStartup(null);
                     SendSaved();
                     SendHotkey(null);
+                    SendNextHotkey(null);
                     Post("about", new Dictionary<string, object> { { "version", AppInfo.Version } });
                     SendUpdate();
                     break;
@@ -244,6 +245,9 @@ namespace WaveCursor
                 case "hotkey":
                     SendHotkey(app.SetHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
                     break;
+                case "nextHotkey":
+                    SendNextHotkey(app.SetNextHotkey(Number(m, "modifiers", 0), Number(m, "key", 0)));
+                    break;
                 case "updates":
                     object on;
                     if (m.TryGetValue("on", out on) && on is bool) app.SetCheckUpdates((bool)on);
@@ -256,10 +260,11 @@ namespace WaveCursor
                 case "installUpdate": app.InstallUpdate(); break;
                 case "startup":
                     // The app decides; the page redraws from what it reports back (StartupChanged → SendStartup).
-                    object launch, apply;
+                    object launch, apply, random;
                     string error = null;
                     if (m.TryGetValue("launch", out launch) && launch is bool) error = app.SetLaunchAtStartup((bool)launch);
                     else if (m.TryGetValue("apply", out apply) && apply is bool) error = app.SetApplyAtStartup((bool)apply);
+                    else if (m.TryGetValue("random", out random) && random is bool) app.SetRandomAtStartup((bool)random);
                     if (error != null) SendStartup(error);
                     break;
             }
@@ -432,6 +437,11 @@ namespace WaveCursor
             Post("hotkey", new Dictionary<string, object> { { "text", app.HotkeyText }, { "error", error } });
         }
 
+        void SendNextHotkey(string error)
+        {
+            Post("nextHotkey", new Dictionary<string, object> { { "text", app.NextHotkeyText }, { "error", error } });
+        }
+
         void SetDraft(CursorShape shape)
         {
             Draft = shape;
@@ -497,7 +507,8 @@ namespace WaveCursor
         {
             Post("startup", new Dictionary<string, object>
             {
-                { "launch", app.LaunchAtStartup }, { "apply", app.ApplyAtStartup }, { "keptOnce", app.KeptOnce }, { "error", error },
+                { "launch", app.LaunchAtStartup }, { "apply", app.ApplyAtStartup }, { "keptOnce", app.KeptOnce },
+                { "random", app.RandomAtStartup }, { "canRandom", app.CanRandom }, { "error", error },
             });
         }
 

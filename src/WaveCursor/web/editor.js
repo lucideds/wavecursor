@@ -756,11 +756,11 @@
     hint.textContent=m.text
     hint.classList.remove('error')
   }
-  function showHotkey(m){
-    const field=byId('cursorHotkey'),hint=byId('cursorHotkeyHint')
-    field.value=m.text||''
-    byId('cursorHotkeyClear').disabled=!m.text
-    hint.textContent=m.error||'Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.'
+  function showHotkey(id,m){
+    byId(id).value=m.text||''
+    byId(id+'Clear').disabled=!m.text
+    const hint=byId('cursorHotkeyHint')
+    hint.textContent=m.error||'They work in any app. Use Ctrl or Alt with a letter, number or F-key.'
     hint.classList.toggle('error',!!m.error)
   }
 
@@ -775,7 +775,8 @@
     else if(m.type==='saved')listSaved(m.names)
     else if(m.type==='savedError')savedError(m.text)
     else if(m.type==='savedNote')savedNote(m)
-    else if(m.type==='hotkey')showHotkey(m)
+    else if(m.type==='hotkey')showHotkey('cursorHotkey',m)
+    else if(m.type==='nextHotkey')showHotkey('cursorNextHotkey',m)
     else if(m.type==='update')showUpdate(m)
     else if(m.type==='about')byId('cursorAbout').textContent='wave cursor '+m.version
     else if(m.type==='lazer'&&m.on)byId('cursorIntro').textContent+=' For osu!lazer skins, export the skin from lazer (Settings → Skin → Export) and open the .osk.'
@@ -924,12 +925,20 @@
     apply.checked=s.apply
     apply.disabled=!s.keptOnce
     byId('cursorStartupApplyRow').hidden=!s.launch
-    hint.textContent=s.error||(!s.launch?'':s.keptOnce?'Puts your kept cursor on as soon as you sign in, without the Keep countdown.':'Keep a cursor once to apply it at startup.')
+    byId('cursorStartupRandom').checked=s.random
+    byId('cursorStartupRandom').disabled=!s.canRandom
+    byId('cursorStartupRandomRow').hidden=!s.launch||!s.apply
+    hint.textContent=s.error||(!s.launch?'':!s.keptOnce?'Keep a cursor once to apply it at startup.':
+      !s.apply?'Applying puts your kept cursor on as soon as you sign in, without the Keep countdown.':
+      s.random?'Picks one of the saved cursors you have kept before each time you sign in.':
+      s.canRandom?'Puts your kept cursor on as soon as you sign in, without the Keep countdown.':
+      'Puts your kept cursor on as soon as you sign in. To pick a random one, save a cursor you have kept.')
     hint.classList.toggle('error',!!s.error)
     hint.hidden=!hint.textContent
   }
   byId('cursorStartup').onchange=e=>send('startup',{launch:e.target.checked})
   byId('cursorStartupApply').onchange=e=>send('startup',{apply:e.target.checked})
+  byId('cursorStartupRandom').onchange=e=>send('startup',{random:e.target.checked})
   byId('cursorReset').onclick=()=>send('reset')
   byId('cursorApply').onclick=()=>send('close')
   byId('cursorClose').onclick=()=>send('close')
@@ -1017,21 +1026,26 @@
     if(e.key==='Escape'){saveName.blur();e.stopPropagation()}
   }
 
-  // Shortcut: the field records the next Ctrl/Alt combination pressed in it.
-  const hotkey=byId('cursorHotkey')
-  hotkey.onkeydown=e=>{
-    e.preventDefault()
-    e.stopPropagation()
-    if(e.key==='Escape'||e.key==='Tab')return hotkey.blur()
-    if(e.key==='Backspace'||e.key==='Delete')return send('hotkey',{modifiers:0,key:0})
-    if(['Control','Alt','Shift','Meta'].includes(e.key))return
-    const key=e.keyCode
-    const ok=(key>=65&&key<=90)||(key>=48&&key<=57)||(key>=112&&key<=135)
-    if(!ok)return
-    send('hotkey',{modifiers:(e.altKey?1:0)|(e.ctrlKey?2:0)|(e.shiftKey?4:0),key})
+  // Shortcuts: each field records the next Ctrl/Alt combination pressed in it and reports it as its own message.
+  function recordHotkey(id,type){
+    const field=byId(id)
+    field.onkeydown=e=>{
+      e.preventDefault()
+      e.stopPropagation()
+      if(e.key==='Escape'||e.key==='Tab')return field.blur()
+      if(e.key==='Backspace'||e.key==='Delete')return send(type,{modifiers:0,key:0})
+      if(['Control','Alt','Shift','Meta'].includes(e.key))return
+      const key=e.keyCode
+      const ok=(key>=65&&key<=90)||(key>=48&&key<=57)||(key>=112&&key<=135)
+      if(!ok)return
+      send(type,{modifiers:(e.altKey?1:0)|(e.ctrlKey?2:0)|(e.shiftKey?4:0),key})
+    }
+    field.onfocus=()=>{field.placeholder='Press keys…'}
+    field.onblur=()=>{field.placeholder='Click, then press keys'}
+    byId(id+'Clear').onclick=()=>send(type,{modifiers:0,key:0})
   }
-  hotkey.onfocus=()=>{hotkey.dataset.before=hotkey.value;hotkey.placeholder='Press keys…'}
-  hotkey.onblur=()=>{hotkey.placeholder='Click, then press keys'}
+  recordHotkey('cursorHotkey','hotkey')
+  recordHotkey('cursorNextHotkey','nextHotkey')
   // Updates: the app checks, downloads and installs; the page shows what it reports.
   function showUpdate(m){
     byId('cursorUpdates').checked=m.on
@@ -1053,7 +1067,6 @@
   byId('cursorChannel').onchange=e=>send('channel',{nightly:e.target.value==='nightly'})
   byId('cursorUpdateCheck').onclick=()=>send('checkUpdate')
   byId('cursorUpdateInstall').onclick=()=>send('installUpdate')
-  byId('cursorHotkeyClear').onclick=()=>send('hotkey',{modifiers:0,key:0})
 
   // A frameless window: drag it by any empty part of the panel; Esc goes back, or closes it like the dialog.
   editor.addEventListener('mousedown',e=>{

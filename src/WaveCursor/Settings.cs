@@ -337,6 +337,11 @@ namespace WaveCursor
         [DataMember(Name = "lastUpdateCheck", Order = 10)] public long LastUpdateCheck; // UTC ticks
         /// <summary>Update from the nightly pre-release (every passing push to main) instead of stable releases.</summary>
         [DataMember(Name = "nightly", Order = 11)] public bool Nightly;
+        /// <summary>Global shortcut that switches to the next saved cursor, like <see cref="HotkeyKey"/>.</summary>
+        [DataMember(Name = "nextModifiers", Order = 12)] public int NextModifiers;
+        [DataMember(Name = "nextKey", Order = 13)] public int NextKey;
+        /// <summary>With <see cref="ApplyAtSignIn"/>: put on a random saved cursor that was kept before, not the last one.</summary>
+        [DataMember(Name = "randomAtSignIn", Order = 14)] public bool RandomAtSignIn;
 
         public const int MaxSaved = 24;
 
@@ -367,6 +372,42 @@ namespace WaveCursor
             return free;
         }
 
+        /// <summary>
+        /// Remembers that <paramref name="shape"/> was kept, for every saved cursor with that pointer: it is known to
+        /// work, so it can go on without the trial. True if that is news.
+        /// </summary>
+        internal bool MarkKept(CursorShape shape)
+        {
+            bool news = false;
+            foreach (SavedCursor c in Saved)
+                if (!c.Kept && c.Cursor.SameShape(shape)) c.Kept = news = true;
+            return news;
+        }
+
+        /// <summary>
+        /// The saved cursor after <paramref name="last"/>, or, when that is gone, after the one that is applied; the
+        /// first one if neither is saved. Null with nothing saved.
+        /// </summary>
+        internal SavedCursor NextSaved(SavedCursor last)
+        {
+            if (Saved.Count == 0) return null;
+            int at = last == null ? -1 : Saved.IndexOf(last);
+            if (at < 0) at = Saved.FindIndex(c => c.Cursor.SameShape(Applied) && c.Cursor.SameTrail(Applied));
+            if (at < 0) at = Saved.FindIndex(c => c.Cursor.SameShape(Applied));
+            return Saved[(at + 1) % Saved.Count];
+        }
+
+        /// <summary>A random saved cursor that was kept before, not the applied one if there is a choice. Null if there is none.</summary>
+        internal SavedCursor RandomSaved(Random random)
+        {
+            List<SavedCursor> kept = Saved.Where(c => c.Kept).ToList();
+            List<SavedCursor> others = kept.Where(c => !c.Cursor.SameShape(Applied) || !c.Cursor.SameTrail(Applied)).ToList();
+            if (others.Count > 0) kept = others;
+            return kept.Count == 0 ? null : kept[random.Next(kept.Count)];
+        }
+
+        static bool BadHotkey(int modifiers, int key) { return modifiers < 0 || modifiers > 15 || key < 0 || key > 255; }
+
         static AppSettings Unreadable() { return new AppSettings { Incomplete = true }; }
 
         /// <summary>Puts defaults in place of invalid values and drops invalid saved cursors, keeping everything else.</summary>
@@ -385,7 +426,9 @@ namespace WaveCursor
             if (StableRoots.Count > 32) { StableRoots.RemoveRange(32, StableRoots.Count - 32); dropped++; }
             if (Saved.Count > MaxSaved) { Saved.RemoveRange(MaxSaved, Saved.Count - MaxSaved); dropped++; }
             if (dropped > 0) Incomplete = true;
-            if (HotkeyModifiers < 0 || HotkeyModifiers > 15 || HotkeyKey < 0 || HotkeyKey > 255) { HotkeyModifiers = HotkeyKey = 0; Incomplete = true; }
+            if (BadHotkey(HotkeyModifiers, HotkeyKey)) { HotkeyModifiers = HotkeyKey = 0; Incomplete = true; }
+            if (BadHotkey(NextModifiers, NextKey)) { NextModifiers = NextKey = 0; Incomplete = true; }
+            if (KeptOnce) MarkKept(Applied); // files from before 1.4.0 don't say which saved cursors were kept
             if (LastUpdateCheck < 0 || LastUpdateCheck > DateTime.MaxValue.Ticks) LastUpdateCheck = 0;
         }
 
@@ -473,6 +516,8 @@ namespace WaveCursor
     {
         [DataMember(Name = "name", Order = 0)] public string Name;
         [DataMember(Name = "cursor", Order = 1)] public CursorShape Cursor;
+        /// <summary>This pointer was kept once, so it may skip the trial. Never exported: a file from someone else starts with one.</summary>
+        [DataMember(Name = "kept", Order = 2)] public bool Kept;
 
         public const int MaxName = 60;
 

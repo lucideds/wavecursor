@@ -356,6 +356,73 @@ namespace WaveCursor.Tests
             }
         }
 
+        static AppSettings WithSaved(params int[] sizes)
+        {
+            var settings = new AppSettings();
+            foreach (int size in sizes)
+            {
+                CursorShape shape = CursorShape.Default();
+                shape.Size = size;
+                settings.Saved.Add(new SavedCursor { Name = size.ToString(), Cursor = shape });
+            }
+            return settings;
+        }
+
+        [Fact]
+        public void NextSavedCursorGoesRound()
+        {
+            Assert.Null(new AppSettings().NextSaved(null));
+            AppSettings settings = WithSaved(20, 30, 50);
+            Assert.Equal("20", settings.NextSaved(null).Name);   // the applied one isn't saved: start at the first
+            settings.Applied = settings.Saved[1].Cursor.Clone();
+            Assert.Equal("50", settings.NextSaved(null).Name);
+            Assert.Equal("20", settings.NextSaved(settings.Saved[2]).Name); // round to the start
+            Assert.Equal("50", settings.NextSaved(new SavedCursor()).Name);  // deleted since: go by the applied one
+            // Two that differ only in their trail are still two.
+            settings.Saved[0].Cursor = settings.Saved[1].Cursor.Clone();
+            settings.Saved[0].Cursor.Trail = !settings.Applied.Trail;
+            Assert.Equal("50", settings.NextSaved(null).Name);
+        }
+
+        [Fact]
+        public void OnlyCursorsKeptBeforeArePickedAtRandom()
+        {
+            AppSettings settings = WithSaved(20, 30, 50, 60);
+            Assert.Null(settings.RandomSaved(new Random(1)));
+            Assert.True(settings.MarkKept(settings.Saved[1].Cursor));
+            Assert.False(settings.MarkKept(settings.Saved[1].Cursor)); // no news
+            settings.MarkKept(settings.Saved[3].Cursor);
+            var random = new Random(1);
+            for (int i = 0; i < 30; i++) Assert.Contains(settings.RandomSaved(random).Name, new[] { "30", "60" });
+            settings.Applied = settings.Saved[1].Cursor.Clone();
+            for (int i = 0; i < 30; i++) Assert.Equal("60", settings.RandomSaved(random).Name); // something new each time
+            settings.Saved.RemoveAt(3);
+            Assert.Equal("30", settings.RandomSaved(random).Name);
+        }
+
+        [Fact]
+        public void KeptMarksSurviveAndOldFilesGetThem()
+        {
+            const string file = "{\"version\":1,\"keptOnce\":KEPT,\"applied\":{\"size\":64,\"x\":0,\"y\":0},\"saved\":[" +
+                "{\"name\":\"a\",\"cursor\":{\"size\":64,\"x\":0,\"y\":0,\"trail\":true}},{\"name\":\"b\",\"cursor\":{\"size\":50,\"x\":0,\"y\":0}}]}";
+            AppSettings old = AppSettings.Parse(Encoding.UTF8.GetBytes(file.Replace("KEPT", "true")));
+            Assert.Equal(new[] { true, false }, old.Saved.Select(c => c.Kept));
+            Assert.DoesNotContain(true, AppSettings.Parse(Encoding.UTF8.GetBytes(file.Replace("KEPT", "false"))).Saved.Select(c => c.Kept));
+            WithSettingsFile(path =>
+            {
+                old.Applied.Size = 70;
+                old.NextModifiers = HotkeyWindow.Ctrl; old.NextKey = 'N'; old.RandomAtSignIn = true;
+                old.Save(path);
+                AppSettings back = AppSettings.Load(path);
+                Assert.Equal(new[] { true, false }, back.Saved.Select(c => c.Kept));
+                Assert.True(back.NextKey == 'N' && back.RandomAtSignIn);
+            });
+            // Someone else's file can't say its cursor was kept.
+            string json = Encoding.UTF8.GetString(CursorFile.Serialize(old.Saved[0]));
+            Assert.DoesNotContain("kept", json);
+            Assert.False(CursorFile.Parse(Encoding.UTF8.GetBytes(json.Replace("\"name\": \"a\"", "\"name\": \"a\", \"kept\": true"))).Kept);
+        }
+
         [Fact]
         public void ShapeChangeDetection()
         {

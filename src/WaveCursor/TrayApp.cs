@@ -18,10 +18,12 @@ namespace WaveCursor
         readonly ToolStripMenuItem toggle, keep, trail, saved, settingsItem, startup, signIn, reset, quit, updateItem, checkItem;
         readonly Timer updateTimer;
         bool balloonIsUpdate; // the last balloon offered an update, so clicking it installs
-        readonly HotkeyWindow hotkey;
+        readonly HotkeyWindow hotkey, nextHotkey;
         CursorShape tested; // what the running trial was started from, before power saver changed it
-        CursorShape pendingSaved; // a saved cursor to try once the one that is on has been put back
-        bool pendingFromTray;
+        CursorShape pendingSaved; // a saved cursor to put on once the one that is on has been put back
+        bool pendingFromTray, pendingKeep;
+        SavedCursor lastSaved; // the saved cursor put on last, so the next shortcut goes on from there
+        bool startedSaved;     // the running session was started from a saved cursor, with its own trail
         readonly InstanceWindow instance;
         readonly PowerSaver power;
         Form form; // a WebSettingsForm, or ClassicSettingsForm without the WebView2 runtime
@@ -31,7 +33,7 @@ namespace WaveCursor
 
         /// <summary>Raised when the applied settings change outside the settings window (tray trail toggle).</summary>
         public event EventHandler SettingsChanged;
-        /// <summary>Raised when Launch at startup, Apply at startup, or whether a cursor was ever kept changes.</summary>
+        /// <summary>Raised when a startup option, or what it depends on (which cursors were kept), changes.</summary>
         public event EventHandler StartupChanged;
 
         public TrayApp(bool signInLaunch, UpdatedLaunch updated = null)
@@ -75,7 +77,10 @@ namespace WaveCursor
             power.Changed += (s, e) => SyncTrail();
             hotkey = new HotkeyWindow(ToggleFromHotkey);
             if (Settings.HotkeyKey != 0 && !hotkey.Register(Settings.HotkeyModifiers, Settings.HotkeyKey))
-                ShowTip(5000, AppInfo.Name, "The shortcut " + HotkeyText + " is taken by another app. Pick another under App settings (the gear in the settings window).", ToolTipIcon.Warning);
+                ShowTip(5000, AppInfo.Name, Taken(HotkeyText), ToolTipIcon.Warning);
+            nextHotkey = new HotkeyWindow(NextFromHotkey);
+            if (Settings.NextKey != 0 && !nextHotkey.Register(Settings.NextModifiers, Settings.NextKey))
+                ShowTip(5000, AppInfo.Name, Taken(NextHotkeyText), ToolTipIcon.Warning);
 
             Startup.Refresh();
             OnState();
@@ -95,7 +100,9 @@ namespace WaveCursor
             else if (signInLaunch && Settings.ApplyAtSignIn && Settings.KeptOnce)
             {
                 // Known to work, and nobody can be expected to click Keep 15 s after logging in.
-                Start(Settings.Applied, keep: true);
+                SavedCursor random = Settings.RandomAtSignIn ? Settings.RandomSaved(new Random()) : null;
+                if (random != null) UseSaved(random, fromTray: true, keep: true);
+                else Start(Settings.Applied, keep: true);
             }
             else if (!signInLaunch) ShowSettings();
         }
@@ -113,8 +120,9 @@ namespace WaveCursor
             return copy;
         }
 
-        void Start(CursorShape shape, bool keep = false)
+        void Start(CursorShape shape, bool keep = false, bool saved = false)
         {
+            startedSaved = saved;
             tested = shape.Clone();
             Session.Test(EffectiveShape(shape), keep);
         }
@@ -123,6 +131,7 @@ namespace WaveCursor
         public void Test(CursorShape shape, bool fromTray = false)
         {
             trayTrial = fromTray;
+            lastSaved = null;
             Start(shape);
         }
 
@@ -179,19 +188,32 @@ namespace WaveCursor
             else Test(Settings.Applied, fromTray: true);
         }
 
+        /// <summary>
+        /// The other shortcut: the next saved cursor. One kept before goes straight on; any other gets its 15 seconds.
+        /// </summary>
+        void NextFromHotkey()
+        {
+            SavedCursor next = Settings.NextSaved(lastSaved);
+            if (next == null)
+                ShowTip(5000, AppInfo.Name, "There are no saved cursors to switch to. Save one with the floppy disk button in the settings window.", ToolTipIcon.Info);
+            else if (Session.State != SessionState.Active || pendingSaved != null || !next.Cursor.SameShape(Settings.Applied) || !next.Cursor.SameTrail(Settings.Applied))
+                UseSaved(next, fromTray: true, keep: next.Kept);
+        }
+
         void OnKept()
         {
             // Session.Shape has the power-saver-adjusted trail; store what the user chose instead,
             // including trail changes made during the trial.
             CursorShape kept = (tested ?? Session.Shape).Clone();
             CursorShape chosen = Editor != null && Editor.Draft.SameShape(kept) ? Editor.Draft :
-                                 Settings.Applied.SameShape(kept) ? Settings.Applied : kept;
+                                 !startedSaved && Settings.Applied.SameShape(kept) ? Settings.Applied : kept;
             kept.CopyTrailFrom(chosen);
             Settings.Applied = kept;
             bool first = !Settings.KeptOnce;
             Settings.KeptOnce = true;
+            bool news = Settings.MarkKept(kept);
             SaveSettings();
-            if (first && StartupChanged != null) StartupChanged(this, EventArgs.Empty); // Apply at startup is available now
+            if ((first || news) && StartupChanged != null) StartupChanged(this, EventArgs.Empty); // Apply at startup is available now
         }
 
         void OnState()
@@ -211,7 +233,7 @@ namespace WaveCursor
             {
                 CursorShape next = pendingSaved;
                 pendingSaved = null;
-                if (state == SessionState.Off) Test(next, fromTray: pendingFromTray);
+                if (state == SessionState.Off) StartSaved(next, pendingFromTray, pendingKeep);
             }
             if (form is ICursorEditor editor && !form.IsDisposed) editor.OnSessionState();
         }
@@ -238,18 +260,29 @@ namespace WaveCursor
                                  !LaunchAtStartup ? "Turn on Launch at startup first." : null;
         }
 
-        /// <summary>Starts a trial of a saved cursor. Keeping it makes it the applied cursor.</summary>
-        void UseSaved(SavedCursor item, bool fromTray)
+        /// <summary>
+        /// Starts a trial of a saved cursor. Keeping it makes it the applied cursor; <paramref name="keep"/> does that at
+        /// once, for one that was kept before.
+        /// </summary>
+        void UseSaved(SavedCursor item, bool fromTray, bool keep = false)
         {
+            lastSaved = item;
             if (Editor is WebSettingsForm web) web.LoadDraft(item.Cursor.Clone());
             if (Session.Running)
             {
                 // The running helper has to put the pointers back first; OnState starts this one when it has.
                 pendingSaved = item.Cursor.Clone();
                 pendingFromTray = fromTray;
+                pendingKeep = keep;
                 Session.Restore();
             }
-            else Test(item.Cursor, fromTray);
+            else StartSaved(item.Cursor, fromTray, keep);
+        }
+
+        void StartSaved(CursorShape shape, bool fromTray, bool keep)
+        {
+            trayTrial = fromTray && !keep;
+            Start(shape, keep, saved: true);
         }
 
         // ------------------------------------------------------------ saved cursors and shortcut (settings window)
@@ -266,12 +299,12 @@ namespace WaveCursor
             if (name.Length > SavedCursor.MaxName) name = name.Substring(0, SavedCursor.MaxName);
             if (!shape.IsValid()) return "This cursor can't be saved.";
             int at = Settings.Saved.FindIndex(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
-            var item = new SavedCursor { Name = name, Cursor = shape.Clone() };
+            var item = new SavedCursor { Name = name, Cursor = shape.Clone(), Kept = Settings.KeptOnce && shape.SameShape(Settings.Applied) };
             if (at >= 0) Settings.Saved[at] = item;
             else if (Settings.Saved.Count >= AppSettings.MaxSaved) return TooManySaved;
             else Settings.Saved.Add(item);
             SaveSettings();
-            if (SavedChanged != null) SavedChanged(this, EventArgs.Empty);
+            OnSavedList();
             return null;
         }
 
@@ -287,7 +320,7 @@ namespace WaveCursor
             item.Name = Settings.FreeName(item.Name);
             Settings.Saved.Add(item);
             SaveSettings();
-            if (SavedChanged != null) SavedChanged(this, EventArgs.Empty);
+            OnSavedList();
             UseSaved(item, fromTray: false);
             return null;
         }
@@ -297,24 +330,57 @@ namespace WaveCursor
             if (index < 0 || index >= Settings.Saved.Count) return;
             Settings.Saved.RemoveAt(index);
             SaveSettings();
+            OnSavedList();
+        }
+
+        void OnSavedList()
+        {
             if (SavedChanged != null) SavedChanged(this, EventArgs.Empty);
+            if (StartupChanged != null) StartupChanged(this, EventArgs.Empty); // whether there is one to pick at random
         }
 
         public string HotkeyText { get { return HotkeyWindow.Describe(Settings.HotkeyModifiers, Settings.HotkeyKey); } }
 
+        public string NextHotkeyText { get { return HotkeyWindow.Describe(Settings.NextModifiers, Settings.NextKey); } }
+
+        static string Taken(string shortcut)
+        {
+            return "The shortcut " + shortcut + " is taken by another app. Pick another under App settings (the gear in the settings window).";
+        }
+
         /// <summary>Sets (key 0: clears) the on/off shortcut. Returns an error, or null.</summary>
         public string SetHotkey(int modifiers, int key)
         {
-            if (key != 0 && !HotkeyWindow.Allowed(modifiers, key)) return "Use Ctrl, Alt or both with a letter, number or F-key.";
-            hotkey.Unregister();
-            if (key != 0 && !hotkey.Register(modifiers, key))
-            {
-                if (Settings.HotkeyKey != 0) hotkey.Register(Settings.HotkeyModifiers, Settings.HotkeyKey);
-                return HotkeyWindow.Describe(modifiers, key) + " is already used by another app.";
-            }
+            string error = Register(hotkey, modifiers, key, Settings.HotkeyModifiers, Settings.HotkeyKey, Settings.NextModifiers, Settings.NextKey);
+            if (error != null) return error;
             Settings.HotkeyModifiers = key == 0 ? 0 : modifiers;
             Settings.HotkeyKey = key;
             SaveSettings();
+            return null;
+        }
+
+        /// <summary>The same for the next saved cursor's shortcut.</summary>
+        public string SetNextHotkey(int modifiers, int key)
+        {
+            string error = Register(nextHotkey, modifiers, key, Settings.NextModifiers, Settings.NextKey, Settings.HotkeyModifiers, Settings.HotkeyKey);
+            if (error != null) return error;
+            Settings.NextModifiers = key == 0 ? 0 : modifiers;
+            Settings.NextKey = key;
+            SaveSettings();
+            return null;
+        }
+
+        /// <summary>Swaps a shortcut for a new one, or keeps the old one and says why not.</summary>
+        static string Register(HotkeyWindow window, int modifiers, int key, int oldModifiers, int oldKey, int otherModifiers, int otherKey)
+        {
+            if (key != 0 && !HotkeyWindow.Allowed(modifiers, key)) return "Use Ctrl, Alt or both with a letter, number or F-key.";
+            if (key != 0 && key == otherKey && modifiers == otherModifiers) return HotkeyWindow.Describe(modifiers, key) + " is already the other shortcut.";
+            window.Unregister();
+            if (key != 0 && !window.Register(modifiers, key))
+            {
+                if (oldKey != 0) window.Register(oldModifiers, oldKey);
+                return HotkeyWindow.Describe(modifiers, key) + " is already used by another app.";
+            }
             return null;
         }
 
@@ -470,6 +536,17 @@ namespace WaveCursor
 
         public bool KeptOnce { get { return Settings.KeptOnce; } }
 
+        /// <summary>Whether a random saved cursor goes on at sign-in, and whether there is one that may skip the trial.</summary>
+        public bool RandomAtStartup { get { return Settings.RandomAtSignIn && CanRandom; } }
+        public bool CanRandom { get { return Settings.Saved.Exists(c => c.Kept); } }
+
+        public void SetRandomAtStartup(bool on)
+        {
+            on &= CanRandom;
+            if (Settings.RandomAtSignIn != on) { Settings.RandomAtSignIn = on; SaveSettings(); }
+            if (StartupChanged != null) StartupChanged(this, EventArgs.Empty);
+        }
+
         /// <summary>Returns an error message, or null. Turning launch off also turns Apply at startup off.</summary>
         public string SetLaunchAtStartup(bool on)
         {
@@ -576,6 +653,7 @@ namespace WaveCursor
                 menu.Dispose();
                 instance.Dispose();
                 hotkey.Dispose();
+                nextHotkey.Dispose();
                 updateTimer.Dispose();
                 power.Dispose();
                 if (saveSoon != null) { if (saveSoon.Enabled) SaveSettings(); saveSoon.Dispose(); }
@@ -585,7 +663,7 @@ namespace WaveCursor
         }
     }
 
-    /// <summary>A message-only window that receives the on/off shortcut (RegisterHotKey; not an input hook).</summary>
+    /// <summary>A message-only window that receives one shortcut (RegisterHotKey; not an input hook).</summary>
     internal sealed class HotkeyWindow : NativeWindow, IDisposable
     {
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);

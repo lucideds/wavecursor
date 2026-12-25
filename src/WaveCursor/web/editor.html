@@ -177,13 +177,20 @@
     <h3>Startup</h3>
     <label class="cursorRow" id="cursorStartupRow">Launch at startup<input type="checkbox" id="cursorStartup"></label>
     <label class="cursorRow" id="cursorStartupApplyRow" hidden>Apply cursor at startup<input type="checkbox" id="cursorStartupApply"></label>
+    <label class="cursorRow" id="cursorStartupRandomRow" hidden>Pick a random saved cursor<input type="checkbox" id="cursorStartupRandom"></label>
     <p id="cursorStartupHint" hidden></p>
-    <h3>Shortcut</h3>
-    <div class="cursorRow">
+    <h3>Shortcuts</h3>
+    <div class="cursorRow cursorShortcut">
+      <span>On and off</span>
       <input type="text" id="cursorHotkey" readonly placeholder="Click, then press keys" aria-label="Shortcut that turns the cursor on and off">
       <button id="cursorHotkeyClear">Clear</button>
     </div>
-    <p id="cursorHotkeyHint">Turns the cursor on and off from any app. Use Ctrl or Alt with a letter, number or F-key.</p>
+    <div class="cursorRow cursorShortcut">
+      <span>Next saved cursor</span>
+      <input type="text" id="cursorNextHotkey" readonly placeholder="Click, then press keys" aria-label="Shortcut that switches to the next saved cursor">
+      <button id="cursorNextHotkeyClear">Clear</button>
+    </div>
+    <p id="cursorHotkeyHint" role="status"></p>
     <h3>Updates</h3>
     <label class="cursorRow">Check for updates daily<input type="checkbox" id="cursorUpdates"></label>
     <label class="cursorRow">Channel
